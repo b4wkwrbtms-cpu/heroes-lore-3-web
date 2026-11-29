@@ -2165,5 +2165,3 @@ html[data-screen-fit="contain"] #canvas {
   bottom: auto;
   transform: translateX(50%);
 }
-/* Hit effects are squares of whole game pixels: keep their edges on a large screen. */
-.player-view[data-computer] #hit-effects-canvas { image-rendering: pixelated; }

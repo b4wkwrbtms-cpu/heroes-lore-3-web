@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/browser";
 import { wasmIntegration } from "@sentry/wasm";
 
 import { recordPageView } from "./analytics";
-import { DEFAULT_DISPLAY_STYLE, HD_DISPLAY_STYLE, HL3_DISPLAY_STYLE, HqDisplay, setCurrentDisplay } from "./display";
+import { DEFAULT_DISPLAY_STYLE, HD_DISPLAY_STYLE, HL3_COMPUTER_DISPLAY_STYLE, HL3_DISPLAY_STYLE, HqDisplay, setCurrentDisplay } from "./display";
 import { setBgmEngine } from "./midi";
 import { loadGamePreference, storeGamePreference } from "./game_preferences";
 import { isHeroesLore3 } from "./hl3";
@@ -11,7 +11,7 @@ import { runApp } from "./app";
 import { initializeWie, type LibraryApp } from "./backend";
 import { getLocale, initializeLocalization, t } from "./i18n";
 import { initializeLibrary } from "./library";
-import { isHeroesLore4, isZero } from "./pad_profile";
+import { isHeroesLore4, isZero, onComputer, padProfileFor } from "./pad_profile";
 import { rustPanic } from "./panic";
 import { initializeSettings } from "./settings";
 
@@ -63,9 +63,11 @@ const main = async () => {
   ];
   const activatePresentation = (app?: LibraryApp) => {
     presentationApp = app;
-    // 영웅서기3·제로·4 are drawn the way the 영웅서기5 player draws its game, 영웅서기3 with softer light.
+    // 영웅서기3·제로·4 are drawn the way the 영웅서기5 player draws its game, 영웅서기3 with softer light (stronger
+    // light on a computer).
     const hd = app && (isZero(app) || isHeroesLore4(app));
-    display?.setStyle(app && isHeroesLore3(app.id) ? HL3_DISPLAY_STYLE : hd ? HD_DISPLAY_STYLE : DEFAULT_DISPLAY_STYLE);
+    const hl3 = app && isHeroesLore3(app.id) ? (padProfileFor(app).computer && onComputer() ? HL3_COMPUTER_DISPLAY_STYLE : HL3_DISPLAY_STYLE) : undefined;
+    display?.setStyle(hl3 ?? (hd ? HD_DISPLAY_STYLE : DEFAULT_DISPLAY_STYLE));
     for (const option of presentationOptions) {
       const select = document.getElementById(option.id) as HTMLSelectElement | null;
       const legacy = app && isHeroesLore3(app.id) ? `wie_${option.key}` : undefined;

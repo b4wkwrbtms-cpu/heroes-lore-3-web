@@ -17,7 +17,7 @@ import { Hl4SlotIcons } from "./hl4_slots";
 import { InotiaHunt } from "./inotia_hunt";
 import { type KeyAction, keyName, loadKeyMap, openKeySettings } from "./key_settings";
 import { InBetweenFrames } from "./motion";
-import { type Direction, HL4_DODGE_KEY, type PadProfile, applyPadProfile, isHeroesLore4, isInotia, isZero, padProfileFor, remapKey } from "./pad_profile";
+import { type Direction, HL4_DODGE_KEY, type PadProfile, applyPadProfile, isHeroesLore4, isInotia, isZero, onComputer, padProfileFor, remapKey } from "./pad_profile";
 import type { SettingsController } from "./settings";
 import { OCTANT_DIRECTIONS, pickOctant, pickStraight } from "./stick";
 import { type SaveResult, ZERO_SAVE_KEY, readZeroState, saveZero } from "./zero";
@@ -104,7 +104,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   if (padProfile.layout) playerView.dataset.padLayout = padProfile.layout;
   else delete playerView.dataset.padLayout;
   // A computer (a mouse and no touch) playing a game that has a computer layout (see PadProfile.computer).
-  const computer = !!padProfile.computer && matchMedia("(pointer: fine)").matches && !matchMedia("(any-pointer: coarse)").matches;
+  const computer = !!padProfile.computer && onComputer();
   if (computer) playerView.dataset.computer = "";
   else delete playerView.dataset.computer;
   // The keyboard: the shared keys and the ones this game adds; on a computer, the keys the player chose instead.
@@ -123,7 +123,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   const gameCanvas = document.getElementById("canvas") as HTMLCanvasElement;
   const questGuide = backend.rendering === "canvas" && isHeroesLore3(app.id) ? new Hl3QuestGuide(gameCanvas, app.id) : undefined;
   const feedback = backend.rendering !== "canvas" ? undefined
-    : isHeroesLore3(app.id) ? new Hl3Feedback(gameCanvas, app.id)
+    : isHeroesLore3(app.id) ? new Hl3Feedback(gameCanvas, app.id, computer)
     : isZero(app) ? new ZeroFeedback(gameCanvas, app.id)
     : isHeroesLore4(app) ? new Hl4Feedback(gameCanvas, app.id)
     : undefined;

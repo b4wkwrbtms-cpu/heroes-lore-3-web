@@ -170,5 +170,8 @@ export const applyPadProfile = (buttons: Iterable<HTMLButtonElement>, profile: P
   }
 };
 
+/** A computer: a mouse and no touch screen (see PadProfile.computer). */
+export const onComputer = (): boolean => matchMedia("(pointer: fine)").matches && !matchMedia("(any-pointer: coarse)").matches;
+
 /** Key a keyboard key mapped to `key` presses in this game. */
 export const remapKey = (profile: PadProfile, key: string): string => profile.keys?.[key] ?? key;
