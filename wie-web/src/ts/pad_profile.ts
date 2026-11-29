@@ -1,5 +1,5 @@
 import type { CheatApi, LibraryApp } from "./backend";
-import { isHeroesLore3 } from "./hl3";
+import { HL3, isHeroesLore3 } from "./hl3";
 import { ZERO_SAVE_KEY, inZeroWindow, isZero as isZeroPid } from "./zero";
 
 export type Direction = "UP" | "DOWN" | "LEFT" | "RIGHT";
@@ -45,10 +45,16 @@ export interface PadProfile {
    */
   computer?: boolean;
   /**
-   * The game lays itself out on a wider screen than its own (see widenGameArchive), so on a computer it gets one as
+   * The game lays itself out on a wider screen than its own (see computerGameArchive), so on a computer it gets one as
    * wide as the monitor instead of the pad on both sides.
    */
   wideScreen?: boolean;
+  /**
+   * On a computer: while attack is held in the field (`inField`), a fresh attack press every this many milliseconds.
+   * In menus and conversations a held key stays one press.
+   */
+  holdRepeat?: number;
+  inField?: (api: CheatApi | undefined) => boolean;
 }
 
 const DEFAULT_PROFILE: PadProfile = {
@@ -58,9 +64,19 @@ const DEFAULT_PROFILE: PadProfile = {
 
 /**
  * 영웅서기3: the default keys; the name only selects its own pad sizes (bigger quick slots and stick). On a computer
- * V is 퀵세이브, the only pad button without a key of its own, and the game fills a wide screen.
+ * V is 퀵세이브, the only pad button without a key of its own, the game fills a wide screen and a held attack keeps
+ * attacking.
  */
-const HEROES_LORE_3_PROFILE: PadProfile = { ...DEFAULT_PROFILE, name: "hl3", keyboard: { KeyV: "CALL" }, computer: true, wideScreen: true };
+const HEROES_LORE_3_PROFILE: PadProfile = {
+  ...DEFAULT_PROFILE, name: "hl3", keyboard: { KeyV: "CALL" }, computer: true, wideScreen: true, holdRepeat: 140,
+  inField: api => {
+    try {
+      return api?.read(HL3.MODE, 4, false) === 4;
+    } catch {
+      return false;
+    }
+  },
+};
 
 /**
  * 이노티아 연대기 (Com2uS, 2007): every screen (title menus, pop-ups, dialogs with 승낙/거절, the field and its menus)

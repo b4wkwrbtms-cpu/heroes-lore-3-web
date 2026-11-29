@@ -73,28 +73,108 @@ const repack = (outer: Record<string, Uint8Array>, files: Record<string, Uint8Ar
   return zipSync(outer, { level: 0 });
 };
 
+/** One Thumb instruction of binary.mod (by its address) changed from `from` to `to`. */
+type ThumbPatch = readonly [address: number, from: number, to: number];
+
 /**
- * 영웅서기 3 on a wider screen, for this session only (the stored archive is unchanged). The game draws to the size
- * its startup code asks the platform for (binary.mod's first ARM instructions: width 240, then height 320) and lays
- * out its field, windows and dialogs from the screen it gets, so asking for a wider screen shows more of the map.
- * `width` is a multiple of 4 from 240 to 1020 (an ARM immediate). Anything else, or another binary, stays as it is.
+ * 영웅서기 3's computer edition rules, as changes to its own code. Each is applied only where the instruction is still
+ * the original one.
  */
-export function widenGameArchive(appId: string, archive: Uint8Array, width: number): Uint8Array {
-  if (!isHeroesLore3(appId) || width === 240 || width % 4 !== 0 || width < 240 || width > 1020) return archive;
+const COMPUTER_RULES: readonly ThumbPatch[] = [
+  // Level-up: stat points 4 → 6 a level (the game keeps at most 276 unspent; now 510).
+  [0x4d6d6, 0x2004, 0x2006],
+  [0x4d628, 0x238a, 0x23ff],
+  // Level-up: a skill point every level (not only up to 20 and on even levels after), 1 → 3 (at most 44 kept; now 255).
+  [0x4d6f4, 0xdd02, 0xe002],
+  [0x4d6fc, 0x2001, 0x2003],
+  [0x4d664, 0x2c2c, 0x2cff],
+  [0x4d668, 0x232c, 0x23ff],
+  // Refining: a failure only fails; the item is never destroyed or reset to +0.
+  [0x253dc, 0xdc27, 0xe027],
+];
+
+/**
+ * Wider screens: the small menu that opens over the equipment and skill windows (장비장착, 포인트투자) keeps its item
+ * positions in a byte, so on a screen wider than 256 its text wrapped to the left edge. They are kept in 16 bits.
+ */
+const WIDE_SCREEN_FIXES: readonly ThumbPatch[] = [
+  [0x4057a, 0x061b, 0x041b],
+  [0x40580, 0x0e1b, 0x0c1b],
+  [0x40588, 0x061b, 0x041b],
+  [0x4058c, 0x0e1b, 0x0c1b],
+];
+
+const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
+  const view = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
+  for (const [address, from, to] of patches) {
+    // .text starts at file offset 0x34 (address 0x1000).
+    const at = 0x34 + address - 0x1000;
+    if (at + 2 <= binary.length && view.getUint16(at, true) === from) view.setUint16(at, to, true);
+  }
+};
+
+/** Enemy tables ([u16 length][record]…): each record's experience (after the name, level, kind and HP) doubled. */
+const doubleExperience = (table: Uint8Array): Uint8Array => {
+  const next = table.slice();
+  const view = new DataView(next.buffer);
+  for (let at = 0; at + 2 <= next.length;) {
+    const length = view.getUint16(at, true), record = at + 2;
+    const exp = record + 1 + next[record] + 4 + 1 + 2;
+    if (exp + 2 <= record + length) view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 2), true);
+    at = record + length;
+  }
+  return next;
+};
+
+/**
+ * Skill tables ([u16 length][record]…, record = [u8 length]name, u8 kind, [u8 length]description, u32 SP × 10, u8
+ * cooldown, 2 bytes, u16 duration, …): buffs (kind 2) get no cooldown and, where they last a while, last as long as
+ * the game can count (a toggle such as 지축 has no duration and stays one).
+ */
+const lastingBuffs = (table: Uint8Array): Uint8Array => {
+  const next = table.slice();
+  const view = new DataView(next.buffer);
+  for (let at = 0; at + 2 <= next.length;) {
+    const length = view.getUint16(at, true), record = at + 2, end = record + length;
+    const kind = record + 1 + next[record];
+    const sp = kind + 2 + (next[kind + 1] ?? 0);
+    if (next[kind] === 2 && sp + 9 <= end) {
+      next[sp + 4] = 0;
+      if (view.getUint16(sp + 7, true) > 0) view.setUint16(sp + 7, 0x7fff, true);
+    }
+    at = end;
+  }
+  return next;
+};
+
+/**
+ * 영웅서기 3 on a computer, for this session only (the stored archive is unchanged): its own rules (see
+ * COMPUTER_RULES; experience from monsters doubled; buffs without cooldown, lasting), and optionally a wider screen.
+ * The game draws to the size its startup code asks the platform for (binary.mod's first ARM instructions: width 240,
+ * then height 320) and lays out its field, windows and dialogs from the screen it gets, so asking for a wider screen
+ * shows more of the map. `width` is a multiple of 4 from 240 to 1020 (an ARM immediate). Another game or binary stays
+ * as it is.
+ */
+export function computerGameArchive(appId: string, archive: Uint8Array, width = 240): Uint8Array {
+  if (!isHeroesLore3(appId) || width % 4 !== 0 || width < 240 || width > 1020) return archive;
   const outer = unzipSync(archive);
   const jar = outer["0002865E.jar"];
   if (!jar || !outer.app_info) return archive;
   const files = unzipSync(jar);
   const binary = files["binary.mod"];
-  // .text starts at file offset 0x34 (address 0x1000); +0x18 is `mov r2, #240`, the width set before the call.
+  // +0x18 is `mov r2, #240`, the width set before the call.
   const at = 0x34 + 0x18;
   if (!binary || binary.length < at + 4) return archive;
-  const view = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
-  if (view.getUint32(at, true) !== 0xe3a020f0) return archive;
+  if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
   const next = binary.slice();
-  // mov r2, #width: an 8-bit value rotated right by twice the 4-bit field (width / 4, rotated right by 30).
-  new DataView(next.buffer).setUint32(at, 0xe3a02f00 | (width >> 2), true);
+  applyThumb(next, COMPUTER_RULES);
+  if (width !== 240) {
+    // mov r2, #width: an 8-bit value rotated right by twice the 4-bit field (width / 4, rotated right by 30).
+    new DataView(next.buffer).setUint32(at, 0xe3a02f00 | (width >> 2), true);
+    applyThumb(next, WIDE_SCREEN_FIXES);
+  }
   files["binary.mod"] = next;
+  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = doubleExperience(files[name]);
+  for (const name of Object.keys(files)) if (/^res\/skill\/s\d+_dat$/.test(name)) files[name] = lastingBuffs(files[name]);
   return repack(outer, files, 1);
 }
-

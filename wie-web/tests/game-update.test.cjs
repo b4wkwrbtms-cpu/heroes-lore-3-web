@@ -69,20 +69,39 @@ test("the four actual released archives all produce the verified native patch", 
   }
 });
 
-test("a wider screen changes only the startup width of 영웅서기 3, and only for the session's copy", () => {
-  const widen = load("widenGameArchive");
-  const binary = Buffer.alloc(0x60);
+test("the computer edition changes 영웅서기 3's rules and screen width only in the session's copy", () => {
+  const edition = load("computerGameArchive");
+  const binary = Buffer.alloc(0x4e000);
   binary.writeUInt32LE(0xe3a020f0, 0x34 + 0x18); // mov r2, #240
-  const archive = zipSync({ app_info: Buffer.from("FSize:1\nPID:PD119037\n"), "0002865E.jar": zipSync({ "binary.mod": binary, "res/a": Buffer.from("kept") }) });
-  const before = Buffer.from(archive), wide = widen("PD119037", archive, 568);
-  const jar = unzipSync(unzipSync(wide)["0002865E.jar"]);
-  assert.equal(Buffer.from(jar["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a02f8e, "mov r2, #568");
-  assert.equal(Buffer.from(jar["res/a"]).toString(), "kept");
-  assert.match(Buffer.from(unzipSync(wide).app_info).toString("latin1"), new RegExp(`FSize:${unzipSync(wide)["0002865E.jar"].length}\n`));
+  const thumb = (address, value) => binary.writeUInt16LE(value, 0x34 + address - 0x1000);
+  thumb(0x4d6d6, 0x2004); // stat points 4
+  thumb(0x253dc, 0xdc27); // refine failure: destroy or reset
+  thumb(0x4057a, 0x061b); // popup x kept in a byte
+  const name = Buffer.from([2, 0xb0, 0xa1]);
+  const record = Buffer.concat([name, Buffer.from([15, 0, 0, 0, 1, 0x81, 0x03, 151, 0, 9])]);
+  const enemy = Buffer.concat([Buffer.from([record.length, 0]), record]);
+  const skillRecord = (kind, cooldown, duration) => {
+    const body = Buffer.concat([Buffer.from([2, 0xb0, 0xa1, kind, 0, 0x2c, 1, 0, 0, cooldown, 0, 0]), Buffer.from([duration & 0xff, duration >> 8, 7])]);
+    return Buffer.concat([Buffer.from([body.length, 0]), body]);
+  };
+  const skills = Buffer.concat([skillRecord(2, 10, 80), skillRecord(2, 0x90, 0), skillRecord(1, 120, 20)]);
+  const archive = zipSync({ app_info: Buffer.from("FSize:1\nPID:PD119037\n"), "0002865E.jar": zipSync({ "binary.mod": binary, "res/dat/enemy_dat": enemy, "res/skill/s6_dat": skills }) });
+  const before = Buffer.from(archive);
+  const files = width => unzipSync(unzipSync(edition("PD119037", archive, width))["0002865E.jar"]);
+  const read = (mod, address) => Buffer.from(mod).readUInt16LE(0x34 + address - 0x1000);
+  const narrow = files(240), wide = files(568);
+  assert.equal(read(narrow["binary.mod"], 0x4d6d6), 0x2006, "6 stat points a level");
+  assert.equal(read(narrow["binary.mod"], 0x253dc), 0xe027, "a failed refine only fails");
+  assert.equal(read(narrow["binary.mod"], 0x4057a), 0x061b, "240 wide: popup unchanged");
+  assert.equal(Buffer.from(narrow["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a020f0);
+  assert.equal(Buffer.from(narrow["res/dat/enemy_dat"]).readUInt16LE(2 + 3 + 4 + 1 + 2), 302, "experience doubled");
+  const table = Buffer.from(narrow["res/skill/s6_dat"]), cooldown = 2 + 3 + 2 + 4, size = 15 + 2;
+  assert.deepEqual([table[cooldown], table.readUInt16LE(cooldown + 3)], [0, 0x7fff], "a buff: no cooldown, lasting");
+  assert.deepEqual([table[size + cooldown], table.readUInt16LE(size + cooldown + 3)], [0, 0], "a toggle: no cooldown");
+  assert.deepEqual([table[2 * size + cooldown], table.readUInt16LE(2 * size + cooldown + 3)], [120, 20], "an attack unchanged");
+  assert.equal(Buffer.from(wide["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a02f8e, "mov r2, #568");
+  assert.equal(read(wide["binary.mod"], 0x4057a), 0x041b, "wide: popup position in 16 bits");
   assert.deepEqual(Buffer.from(archive), before, "stored archive untouched");
-  for (const [id, width] of [["PD005362", 568], ["PD119037", 240], ["PD119037", 570], ["PD119037", 1024]]) assert.equal(widen(id, archive, width), archive);
-  const other = Buffer.from(binary); other.writeUInt32LE(0xe3a02f8e, 0x34 + 0x18);
-  const changed = zipSync({ app_info: Buffer.from("FSize:1\n"), "0002865E.jar": zipSync({ "binary.mod": other }) });
-  assert.equal(widen("PD119037", changed, 480), changed, "another binary stays as it is");
+  for (const [id, width] of [["PD005362", 568], ["PD119037", 570], ["PD119037", 1024]]) assert.equal(edition(id, archive, width), archive);
 });
 

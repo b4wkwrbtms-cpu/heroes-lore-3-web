@@ -269,7 +269,19 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
       const held = [...inputs.entries()].some(([from, pressed]) => !from.startsWith("auto:") && pressed === attackKey);
       hunt.setHeld(held && loadGamePreference(app.id, "auto_approach", "on") !== "off");
     }
+    // On a computer, holding attack keeps attacking (see PadProfile.holdRepeat).
+    const holding = [...inputs.values()].includes(attackKey);
+    if (holding && repeatAttack === undefined && computer && padProfile.holdRepeat) {
+      repeatAttack = window.setInterval(() => {
+        if (padProfile.inField?.(cheatContext.getCheats()) ?? true) strikeAttack();
+      }, padProfile.holdRepeat);
+    } else if (!holding && repeatAttack !== undefined) {
+      window.clearInterval(repeatAttack);
+      repeatAttack = undefined;
+    }
   };
+  let repeatAttack: number | undefined;
+  abortController.signal.addEventListener("abort", () => window.clearInterval(repeatAttack));
   const attackKey = remapKey(padProfile, "OK");
   const walkKeys = new Set<string>(Object.values(padProfile.directions));
   /** The arrow the hero last walked with: 영웅서기4's 회피 taps it. */
@@ -730,7 +742,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         void finish(event.cause ?? new Error(event.message));
         break;
     }
-  }, { screenWidth });
+  }, { computer, screenWidth });
   void start.then(started => {
     session = started;
     if (started?.guest && isHeroesLore3(app.id)) motion = new InBetweenFrames(started, gameCanvas, new Hl3MotionGame(), app.id);

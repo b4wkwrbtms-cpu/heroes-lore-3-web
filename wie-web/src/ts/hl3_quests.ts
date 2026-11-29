@@ -175,7 +175,7 @@ export interface QuestSnapshot {
   point?: QuestPoint;
   player: { x: number; y: number };
   camera: { x: number; y: number };
-  /** Screen width: 240, or wider on a computer (widenGameArchive). The height is 320. */
+  /** Screen width: 240, or wider on a computer (computerGameArchive). The height is 320. */
   width: number;
 }
 
