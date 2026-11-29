@@ -114,8 +114,8 @@ const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
 };
 
 /** Enemy tables ([u16 length][record]…): each record's experience (after the name, level, kind and HP) doubled. */
-const doubleExperience = (table: Uint8Array): Uint8Array => {
-  const next = table.slice();
+const doubleExperience = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+  const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
     const length = view.getUint16(at, true), record = at + 2;
@@ -131,8 +131,8 @@ const doubleExperience = (table: Uint8Array): Uint8Array => {
  * cooldown, 2 bytes, u16 duration, …): buffs (kind 2) get no cooldown and, where they last a while, last as long as
  * the game can count (a toggle such as 지축 has no duration and stays one).
  */
-const lastingBuffs = (table: Uint8Array): Uint8Array => {
-  const next = table.slice();
+const lastingBuffs = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+  const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
     const length = view.getUint16(at, true), record = at + 2, end = record + length;
