@@ -54,18 +54,14 @@ void main() {
   color = result;
 }`;
 
-// Finishing a picture: the blurred bright parts are screen-blended in, `glow` strong, then the same light spread
-// much wider (`light` strong, the glow a spell casts on the ground around it), and `vivid` lifts the
+// Finishing a picture: the blurred bright parts are screen-blended in, `glow` strong, and `vivid` lifts the
 // saturation and contrast of a muted palette a little.
 const GLOW = `
 uniform sampler2D bloom;
-uniform sampler2D lightTex;
 uniform float glow;
-uniform float light;
 uniform float vivid;
 vec3 withGlow(vec3 c) {
   if (glow > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(bloom, uv).rgb * glow, 0.0, 1.0));
-  if (light > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(lightTex, uv).rgb * light, 0.0, 1.0));
   if (vivid > 0.0) {
     c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.0 + 0.16 * vivid);
     c = (c - 0.5) * (1.0 + 0.07 * vivid) + 0.5;
@@ -141,10 +137,17 @@ uniform sampler2D tex;
 uniform sampler2D decisions;
 uniform vec2 srcSize;
 uniform vec2 outSize;
+uniform float soften;
+uniform vec2 softEdge;
 in vec2 uv;
 out vec4 color;
 ${GLOW}
 vec3 px(ivec2 p, ivec2 o) { return texelFetch(tex, clamp(p + o, ivec2(0), ivec2(srcSize) - 1), 0).rgb; }
+float wd(vec3 a, vec3 b) {
+  vec3 d = a - b;
+  return 48.0 * abs(dot(d, vec3(0.299, 0.587, 0.114))) + 7.0 * abs(dot(d, vec3(-0.169, -0.331, 0.5)))
+    + 6.0 * abs(dot(d, vec3(0.5, -0.419, -0.081)));
+}
 void apply(float v, float s, float t, vec3 F, vec3 H, float d, inout float best, inout vec3 col) {
   if (v < 0.5) return;
   float m = smoothstep(0.5 - d * 1.414, 0.5 + d * 1.414, s + t);
@@ -168,25 +171,28 @@ void main() {
     apply(code.b, -f.x, -f.y, L, U, d, best, col);
     apply(code.a, f.y, -f.x, Dn, L, d, best, col);
     c = mix(E, col, best);
+  } else if (soften > 0.0) {
+    // No edge to follow: where this pixel blends into its neighbours (soft light, see-through effects, shading),
+    // interpolate between pixels instead of drawing a square; crisp pixel detail keeps its squares.
+    vec3 R = px(p, ivec2(1, 0)), Dn = px(p, ivec2(0, 1)), U = px(p, ivec2(0, -1)), L = px(p, ivec2(-1, 0));
+    float m = max(max(wd(E, R), wd(E, Dn)), max(wd(E, U), wd(E, L)));
+    c = mix(E, texture(tex, uv).rgb, soften * (1.0 - smoothstep(softEdge.x, softEdge.y, m)));
   }
   color = vec4(withGlow(c), 1.0);
 }`;
 
-// Glow source: the bright, coloured parts (fire, magic, sparks) at half size; white and grey panels stay out. With
-// `light`, paler colours count too (the white-blue and cyan of sword light and ice).
+// Glow source: the bright, coloured parts (fire, magic, sparks) at half size; white and grey panels stay out.
 const BRIGHT_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D tex;
 uniform vec2 srcSize;
-uniform float light;
 in vec2 uv;
 out vec4 color;
 void main() {
   vec3 c = texture(tex, uv).rgb; // between four game pixels: their average
   float m = max(c.r, max(c.g, c.b)), n = min(c.r, min(c.g, c.b));
   float sat = (m - n) / max(m, 0.001);
-  float pale = step(0.001, light);
-  color = vec4(c * smoothstep(mix(0.5, 0.78, pale), mix(0.9, 0.98, pale), m) * smoothstep(mix(0.3, 0.2, pale), mix(0.7, 0.5, pale), sat), 1.0);
+  color = vec4(c * smoothstep(0.5, 0.9, m) * smoothstep(0.3, 0.7, sat), 1.0);
 }`;
 
 const BLUR_FRAGMENT = `#version 300 es
@@ -212,8 +218,12 @@ export interface DisplayStyle {
   upscaler: "epx" | "xbr";
   glow: number;
   vivid: number;
-  /** How strongly bright light also lights up its surroundings, spread over a quarter of the screen (0: not). */
-  light?: number;
+  /**
+   * xbr: how much soft parts of the picture (light, see-through effects, shading) are drawn smoothly between pixels
+   * instead of as squares (0: not), and the contrast between neighbouring pixels from which they count as crisp.
+   */
+  soften?: number;
+  softEdge?: [number, number];
 }
 
 export const DEFAULT_DISPLAY_STYLE: DisplayStyle = { upscaler: "epx", glow: 0, vivid: 0 };
@@ -222,10 +232,10 @@ export const HD_DISPLAY_STYLE: DisplayStyle = { upscaler: "xbr", glow: 0.6, vivi
 /** 영웅서기3: the same, with a wider glow and gentler colours so skill light blends in instead of standing out hard. */
 export const HL3_DISPLAY_STYLE: DisplayStyle = { upscaler: "xbr", glow: 0.85, vivid: 0.6 };
 /**
- * 영웅서기3 on a computer, which has the power to spare: attacks and skills glow more strongly and light up the
- * ground around them.
+ * 영웅서기3 on a computer, where the picture is large: the same, and the soft parts of the picture (the see-through
+ * light of attacks and skills, shading) are drawn smoothly instead of as enlarged squares, like the edges are.
  */
-export const HL3_COMPUTER_DISPLAY_STYLE: DisplayStyle = { upscaler: "xbr", glow: 0.95, vivid: 0.7, light: 0.35 };
+export const HL3_COMPUTER_DISPLAY_STYLE: DisplayStyle = { ...HL3_DISPLAY_STYLE, soften: 1, softEdge: [6, 16] };
 
 interface Pass {
   program: WebGLProgram;
@@ -235,9 +245,9 @@ interface Pass {
   flipY: WebGLUniformLocation | null;
   decisions: WebGLUniformLocation | null;
   bloom: WebGLUniformLocation | null;
-  lightTex: WebGLUniformLocation | null;
   glow: WebGLUniformLocation | null;
-  light: WebGLUniformLocation | null;
+  soften: WebGLUniformLocation | null;
+  softEdge: WebGLUniformLocation | null;
   vivid: WebGLUniformLocation | null;
   direction: WebGLUniformLocation | null;
 }
@@ -338,6 +348,8 @@ export class HqDisplay {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, decisions.texture);
         gl.uniform1i(this.xbr!.decisions, 1);
+        gl.uniform1f(this.xbr!.soften, this.style.soften ?? 0);
+        gl.uniform2f(this.xbr!.softEdge, ...(this.style.softEdge ?? [6, 16]));
         this.useGlow(this.xbr!, bloom);
       });
       return;
@@ -405,43 +417,27 @@ export class HqDisplay {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /**
-   * The bright, coloured parts of the frame at half size, blurred: what the glow adds over the picture. With the
-   * style's `light`, also the same at a quarter size blurred much wider.
-   */
-  private bloom(srcWidth: number, srcHeight: number): { glow: WebGLTexture; light?: WebGLTexture } | undefined {
+  /** The bright, coloured parts of the frame at half size, blurred: what the glow adds over the picture. */
+  private bloom(srcWidth: number, srcHeight: number): WebGLTexture | undefined {
     if (!this.bright || !this.blur || !this.source) return undefined;
     const gl = this.gl!;
     const width = Math.max(1, srcWidth >> 1), height = Math.max(1, srcHeight >> 1);
     const a = this.target(3, width, height), b = this.target(4, width, height);
-    this.pass(this.bright, this.source, srcWidth, srcHeight, a, () => gl.uniform1f(this.bright!.light, this.style.light ?? 0));
+    this.pass(this.bright, this.source, srcWidth, srcHeight, a);
     for (const [from, to, dx, dy] of [[a, b, 1, 0], [b, a, 0, 1], [a, b, 2, 0], [b, a, 0, 2]] as const) {
       this.pass(this.blur, from.texture, width, height, to, () => gl.uniform2f(this.blur!.direction, dx, dy));
     }
-    if (!this.style.light) return { glow: a.texture };
-    const lw = Math.max(1, width >> 1), lh = Math.max(1, height >> 1);
-    const c = this.target(5, lw, lh), d = this.target(6, lw, lh);
-    this.pass(this.blur, a.texture, width, height, c, () => gl.uniform2f(this.blur!.direction, 1, 1));
-    for (const [from, to, dx, dy] of [[c, d, 2, 0], [d, c, 0, 2], [c, d, 4, 0], [d, c, 0, 4], [c, d, 8, 0], [d, c, 0, 8]] as const) {
-      this.pass(this.blur, from.texture, lw, lh, to, () => gl.uniform2f(this.blur!.direction, dx, dy));
-    }
-    return { glow: a.texture, light: c.texture };
+    return a.texture;
   }
 
-  private useGlow(pass: Pass, bloom: { glow: WebGLTexture; light?: WebGLTexture } | undefined): void {
+  private useGlow(pass: Pass, bloom: WebGLTexture | undefined): void {
     const gl = this.gl!;
     gl.uniform1f(pass.glow, bloom ? this.style.glow : 0);
-    gl.uniform1f(pass.light, bloom?.light ? this.style.light ?? 0 : 0);
     gl.uniform1f(pass.vivid, this.style.vivid);
     if (!bloom) return;
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, bloom.glow);
+    gl.bindTexture(gl.TEXTURE_2D, bloom);
     gl.uniform1i(pass.bloom, 2);
-    if (bloom.light) {
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D, bloom.light);
-      gl.uniform1i(pass.lightTex, 3);
-    }
     gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -611,9 +607,9 @@ export class HqDisplay {
       flipY: gl.getUniformLocation(program, "flipY"),
       decisions: gl.getUniformLocation(program, "decisions"),
       bloom: gl.getUniformLocation(program, "bloom"),
-      lightTex: gl.getUniformLocation(program, "lightTex"),
       glow: gl.getUniformLocation(program, "glow"),
-      light: gl.getUniformLocation(program, "light"),
+      soften: gl.getUniformLocation(program, "soften"),
+      softEdge: gl.getUniformLocation(program, "softEdge"),
       vivid: gl.getUniformLocation(program, "vivid"),
       direction: gl.getUniformLocation(program, "direction"),
     };

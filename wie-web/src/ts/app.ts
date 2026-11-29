@@ -123,7 +123,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   const gameCanvas = document.getElementById("canvas") as HTMLCanvasElement;
   const questGuide = backend.rendering === "canvas" && isHeroesLore3(app.id) ? new Hl3QuestGuide(gameCanvas, app.id) : undefined;
   const feedback = backend.rendering !== "canvas" ? undefined
-    : isHeroesLore3(app.id) ? new Hl3Feedback(gameCanvas, app.id, computer)
+    : isHeroesLore3(app.id) ? new Hl3Feedback(gameCanvas, app.id)
     : isZero(app) ? new ZeroFeedback(gameCanvas, app.id)
     : isHeroesLore4(app) ? new Hl4Feedback(gameCanvas, app.id)
     : undefined;

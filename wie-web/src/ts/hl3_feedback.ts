@@ -6,17 +6,13 @@ import { pixelPen } from "./pixel_fx";
 const PREF = "wie_hl3_hit_effects";
 const LIFETIME = 360;
 const MAX_HITS = 12;
-/** hd: a hit lasts a little longer, with this many sparks. */
-const HD_LIFETIME = 450;
-const SPARKS = 14;
 /** A hit nudges the picture: SHAKE game pixels at first, gone after SHAKE_MS. */
 const SHAKE = 1.5;
 const SHAKE_MS = 110;
 
 /**
  * Local, short-lived accents on actual hits, in squares on the game's pixel grid like the 영웅서기5 player's. The
- * original game image and combat timing are untouched. With `hd` (a computer), they are drawn at the screen's own
- * resolution instead: a soft flash of light, a shock ring and tapering sparks.
+ * original game image and combat timing are untouched.
  */
 export class Hl3Feedback {
   private readonly tracker = new Hl3HitTracker();
@@ -39,15 +35,12 @@ export class Hl3Feedback {
   private scaleY = 1;
   private left = 0;
   private top = 0;
-  /** CSS pixels per game pixel. */
-  private unit = 1;
 
-  constructor(private readonly game: HTMLCanvasElement, appId: string, private readonly hd = false) {
+  constructor(private readonly game: HTMLCanvasElement, appId: string) {
     this.canvas.id = "hit-effects-canvas";
     this.canvas.hidden = true;
-    // Drawn on the game's own pixel grid, one canvas pixel to a game pixel, and enlarged like the game (or, hd, at
-    // the screen's resolution).
-    this.canvas.style.imageRendering = hd ? "auto" : "pixelated";
+    // Drawn on the game's own pixel grid, one canvas pixel to a game pixel, and enlarged like the game.
+    this.canvas.style.imageRendering = "pixelated";
     this.canvas.setAttribute("aria-hidden", "true");
     game.parentElement!.append(this.canvas);
     this.context = this.canvas.getContext("2d");
@@ -80,18 +73,6 @@ export class Hl3Feedback {
     const sx = this.cssWidth / this.game.width, sy = this.cssHeight / this.game.height;
     const contain = document.documentElement.dataset.screenFit !== "fill";
     const unitX = Math.max(contain ? Math.min(sx, sy) : sx, 1e-3), unitY = Math.max(contain ? Math.min(sx, sy) : sy, 1e-3);
-    this.unit = unitX;
-    if (this.hd) {
-      // At most twice the CSS size, like the upscaled picture.
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      this.canvas.width = Math.max(1, Math.round(this.cssWidth * ratio));
-      this.canvas.height = Math.max(1, Math.round(this.cssHeight * ratio));
-      this.scaleX = unitX * ratio;
-      this.scaleY = unitY * ratio;
-      this.left = (this.canvas.width - this.game.width * this.scaleX) / 2;
-      this.top = (this.canvas.height - this.game.height * this.scaleY) / 2;
-      return;
-    }
     this.canvas.width = Math.max(1, Math.round(this.cssWidth / unitX));
     this.canvas.height = Math.max(1, Math.round(this.cssHeight / unitY));
     this.scaleX = 1;
@@ -142,10 +123,6 @@ export class Hl3Feedback {
     const { line, ring, star } = pixelPen(ctx, view.x, view.y);
     let active = false;
     for (const hit of this.hits) {
-      if (this.hd) {
-        active = this.drawLight(ctx, hit, now, view.x, view.y) || active;
-        continue;
-      }
       const t = Math.max(0, (now - hit.born) / LIFETIME);
       if (t >= 1) continue;
       active = true;
@@ -177,74 +154,6 @@ export class Hl3Feedback {
   };
 
   /**
-   * One hit at the screen's resolution (in game pixels, smooth): a flash of light, a slash of light across the
-   * target, a shock ring and sparks. True while it lasts.
-   */
-  private drawLight(ctx: CanvasRenderingContext2D, hit: { x: number; y: number; born: number; angle: number }, now: number,
-    offsetX: number, offsetY: number): boolean {
-    const t = Math.max(0, (now - hit.born) / HD_LIFETIME);
-    if (t >= 1) return false;
-    const x = hit.x + offsetX, y = hit.y + offsetY;
-    const ease = 1 - (1 - t) ** 3, fade = 1 - t * t, late = (1 - t) ** 2;
-    ctx.globalAlpha = 1;
-    // A flash of light: white at its heart, warm at its edge.
-    const radius = 9 + ease * 20;
-    const flash = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    flash.addColorStop(0, `rgba(255, 255, 245, ${late})`);
-    flash.addColorStop(0.25, `rgba(255, 226, 150, ${0.85 * late})`);
-    flash.addColorStop(0.6, `rgba(255, 150, 60, ${0.4 * late})`);
-    flash.addColorStop(1, "rgba(255, 110, 30, 0)");
-    ctx.fillStyle = flash;
-    ctx.beginPath();
-    ctx.ellipse(x, y, radius, radius * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // A slash of light across the target, thinning out.
-    if (t < 0.55) {
-      const k = 1 - t / 0.55, half = 10 + 16 * ease, angle = hit.angle;
-      const dx = Math.cos(angle) * half, dy = Math.sin(angle) * half * 0.6;
-      const slash = ctx.createLinearGradient(x - dx, y - dy, x + dx, y + dy);
-      slash.addColorStop(0, "rgba(255, 210, 140, 0)");
-      slash.addColorStop(0.5, `rgba(255, 255, 255, ${k})`);
-      slash.addColorStop(1, "rgba(255, 210, 140, 0)");
-      ctx.fillStyle = slash;
-      ctx.beginPath();
-      ctx.ellipse(x, y, half, 0.5 + 1.6 * k, Math.atan2(dy, dx), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // The ring and sparks glow (the blur is in screen pixels: about three game pixels).
-    ctx.shadowColor = `rgba(255, 180, 80, ${0.9 * late})`;
-    ctx.shadowBlur = 3 * this.scaleX;
-    // A shock ring, flat like the ground, thinning as it spreads.
-    const ring = 5 + ease * 22;
-    ctx.strokeStyle = `rgba(255, 228, 170, ${0.85 * late})`;
-    ctx.lineWidth = 0.4 + 1.8 * (1 - t);
-    ctx.beginPath();
-    ctx.ellipse(x, y, ring, ring * 0.7, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    // Sparks: tapering streaks thrown out, falling a little.
-    ctx.lineCap = "round";
-    for (let i = 0; i < SPARKS; i++) {
-      const angle = hit.angle * 1.7 + (i * Math.PI * 2) / SPARKS + (i % 3) * 0.23;
-      const reach = 5 + ease * (16 + (i % 3) * 9);
-      const tail = Math.max(2, reach - (7 + (i % 2) * 6) * (1 - t * 0.5));
-      const drop = t * t * 9;
-      const x0 = x + Math.cos(angle) * tail, y0 = y + Math.sin(angle) * tail * 0.75 + drop;
-      const x1 = x + Math.cos(angle) * reach, y1 = y + Math.sin(angle) * reach * 0.75 + drop;
-      const streak = ctx.createLinearGradient(x0, y0, x1, y1);
-      streak.addColorStop(0, "rgba(255, 150, 50, 0)");
-      streak.addColorStop(1, `rgba(255, 250, 225, ${fade})`);
-      ctx.strokeStyle = streak;
-      ctx.lineWidth = 0.6 + 1.1 * (1 - t);
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
-    }
-    ctx.shadowBlur = 0;
-    return true;
-  }
-
-  /**
    * Moves the whole screen (game, upscaled picture and these effects) back and forth by a pixel or two right after a
    * hit. Only the composited position changes, nothing is drawn again. True while it is still moving.
    */
@@ -255,7 +164,8 @@ export class Hl3Feedback {
       screen.style.translate = "";
       return false;
     }
-    const size = SHAKE * this.unit * (1 - t) ** 2;
+    const pixel = this.cssWidth / this.canvas.width;
+    const size = SHAKE * pixel * (1 - t) ** 2;
     const side = Math.floor((now - this.shakeFrom) / 28) % 2 === 0 ? 1 : -1;
     screen.style.translate = `${(side * size).toFixed(2)}px ${(-side * size * 0.5).toFixed(2)}px`;
     return true;
