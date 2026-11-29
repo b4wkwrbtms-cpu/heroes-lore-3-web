@@ -2106,6 +2106,58 @@ html[data-screen-fit="contain"] #canvas {
   text-align: center;
   pointer-events: none;
 }
+/* No stick on a computer: the arrow keys walk. */
+.player-view[data-computer] .pad-left { display: none; }
+/* A wide screen (the game drawn wider than tall, PadProfile.wideScreen) takes the whole window with the game image
+   letterboxed in it; the top bar and the attack cluster float over its corners, faint until the pointer is on them. */
+@media (orientation: landscape) {
+  .player-view[data-computer][data-wide] .player-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+  }
+  .player-view[data-computer][data-wide] .canvas-wrapper,
+  .player-view[data-computer][data-wide] .pad-macros,
+  .player-view[data-computer][data-wide] .pad-tools-bar,
+  .player-view[data-computer][data-wide] .action-cluster {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .player-view[data-computer][data-wide] .pad-macros,
+  .player-view[data-computer][data-wide] .pad-tools-bar {
+    z-index: 2;
+    align-self: start;
+    height: 44px;
+  }
+  .player-view[data-computer][data-wide] .pad-macros { justify-self: start; }
+  .player-view[data-computer][data-wide] .pad-tools-bar { justify-self: end; }
+  .player-view[data-computer][data-wide] .action-cluster {
+    z-index: 2;
+    justify-self: end;
+    align-self: end;
+    width: min(34vh, 300px);
+    height: min(34vh, 300px);
+    margin: 0 12px 12px 0;
+    opacity: 0.45;
+    transition: opacity 0.2s;
+  }
+  .player-view[data-computer][data-wide] .pad-tools-bar { opacity: 0.6; transition: opacity 0.2s; }
+  .player-view[data-computer][data-wide] .action-cluster:hover,
+  .player-view[data-computer][data-wide] .pad-tools-bar:hover { opacity: 1; }
+}
+.key-settings-help { margin: 0 0 8px; color: #6b7280; font-size: 0.85rem; }
+.key-settings-list { display: grid; gap: 4px; max-height: 60vh; overflow-y: auto; }
+.key-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.key-settings-key {
+  min-width: 112px;
+  padding: 4px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  font: 600 0.85rem/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.key-settings-key.waiting { border-color: #f59e0b; background: #fffbeb; }
 /* The small tool buttons at the top keep their labels readable: their key goes under the button. */
 .player-view[data-computer] .pad-tools-bar .key-hint {
   top: calc(100% + 3px);

@@ -115,15 +115,15 @@ export class Hl3QuestGuide {
     this.marker.hidden = this.root.hidden || !point || !this.width || !this.height;
     if (!point || !snapshot || !this.width || !this.height) return;
     const fill = document.documentElement.dataset.screenFit === "fill";
-    const sx = this.width / 240, sy = this.height / 320;
+    const sx = this.width / snapshot.width, sy = this.height / 320;
     const xScale = fill ? sx : Math.min(sx, sy), yScale = fill ? sy : Math.min(sx, sy);
     const x = point.x + snapshot.camera.x, y = point.y + snapshot.camera.y - 12;
     // Keep every marker below the native player/mini-boss HUD and above its bottom hotkeys.
     // Include the glyph's screen-pixel radius so its edges cannot cover either HUD.
-    const left = Math.max(12, 16 / xScale), right = 240 - left;
+    const left = Math.max(12, 16 / xScale), right = snapshot.width - left;
     const top = 64 + 16 / yScale, bottom = 264 - 16 / yScale;
     const onScreen = x >= left && x <= right && y >= top && y <= bottom;
-    const px = (this.width - 240 * xScale) / 2 + Math.max(left, Math.min(right, x)) * xScale;
+    const px = (this.width - snapshot.width * xScale) / 2 + Math.max(left, Math.min(right, x)) * xScale;
     const py = (this.height - 320 * yScale) / 2 + Math.max(top, Math.min(bottom, y)) * yScale;
     this.marker.style.left = `${px}px`;
     this.marker.style.top = `${py}px`;

@@ -175,6 +175,8 @@ export interface QuestSnapshot {
   point?: QuestPoint;
   player: { x: number; y: number };
   camera: { x: number; y: number };
+  /** Screen width: 240, or wider on a computer (widenGameArchive). The height is 320. */
+  width: number;
 }
 
 /** 0x3f470 appends accepted quests and removes turned-in quests, preserving acceptance order. */
@@ -255,7 +257,8 @@ export function readHl3Quests(appId: string, api: CheatApi, resources: Hl3QuestR
   if (!mainQuestIds) return undefined;
   const threshold = read(0x5e46c + character * 4);
   const mapWidth = s16(read(map + 0x50, 2)), mapHeight = s16(read(map + 0x52, 2));
-  if (mapWidth <= 0 || mapHeight <= 0 || read(G + 0x44) !== 240 || read(G + 0x48) !== 320) return undefined;
+  const width = read(G + 0x44);
+  if (mapWidth <= 0 || mapHeight <= 0 || width < 240 || width > 1020 || read(G + 0x48) !== 320) return undefined;
   const quest = api.dump(G + 0x9f98, 256), local = api.dump(G + 0x9e98, 256);
   if (quest.length !== 256 || local.length !== 256) return undefined;
   let bag: ReturnType<typeof readBag> | undefined;
@@ -289,9 +292,10 @@ export function readHl3Quests(appId: string, api: CheatApi, resources: Hl3QuestR
   const snapshot: QuestSnapshot = {
     quests, mainQuestIds, selected, scene, character, region: currentScene.name, player,
     camera: {
-      x: cameraOffset(read(G + 0x9e6c) | 0, 240, mapWidth),
+      x: cameraOffset(read(G + 0x9e6c) | 0, width, mapWidth),
       y: cameraOffset(read(G + 0x9e70) | 0, 320, mapHeight),
     },
+    width,
     guidance: selected ? "메인 퀘스트의 목표 지역을 확인하세요" : "메인 퀘스트를 받으면 여기에 안내가 표시됩니다",
   };
   if (!selected) return snapshot;

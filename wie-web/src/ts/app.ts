@@ -15,6 +15,7 @@ import { Hl3QuestGuide } from "./hl3_quest_guide";
 import { Hl4Feedback } from "./hl4_feedback";
 import { Hl4SlotIcons } from "./hl4_slots";
 import { InotiaHunt } from "./inotia_hunt";
+import { type KeyAction, keyName, loadKeyMap, openKeySettings } from "./key_settings";
 import { InBetweenFrames } from "./motion";
 import { type Direction, HL4_DODGE_KEY, type PadProfile, applyPadProfile, isHeroesLore4, isInotia, isZero, padProfileFor, remapKey } from "./pad_profile";
 import type { SettingsController } from "./settings";
@@ -63,9 +64,6 @@ const icons = {
   X,
 };
 
-const keyName = (code: string): string =>
-  ({ Space: "Space", Enter: "Enter", Backspace: "Back", ShiftLeft: "Shift", ShiftRight: "Shift" })[code] ?? code.replace(/^(Key|Digit)/, "");
-
 /**
  * On a computer, each pad button shows the keyboard key that presses the same key (Space before Enter for 공격); off
  * a computer the labels are taken away again.
@@ -105,15 +103,22 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   else delete playerView.dataset.padProfile;
   if (padProfile.layout) playerView.dataset.padLayout = padProfile.layout;
   else delete playerView.dataset.padLayout;
-  // The keyboard: the shared keys and the ones this game adds.
-  const keyMap: Record<string, string> = { ...KEY_MAP, ...padProfile.keyboard };
   // A computer (a mouse and no touch) playing a game that has a computer layout (see PadProfile.computer).
   const computer = !!padProfile.computer && matchMedia("(pointer: fine)").matches && !matchMedia("(any-pointer: coarse)").matches;
   if (computer) playerView.dataset.computer = "";
   else delete playerView.dataset.computer;
+  // The keyboard: the shared keys and the ones this game adds; on a computer, the keys the player chose instead.
+  const defaultKeys: Record<string, string> = { ...KEY_MAP, ...padProfile.keyboard };
+  const keyMap = computer ? loadKeyMap(app.id, defaultKeys) : defaultKeys;
   showKeyboardKeys(buttons, keyMap, padProfile, computer);
   const fullscreenButton = document.getElementById("app-fullscreen") as HTMLButtonElement | null;
   if (fullscreenButton) fullscreenButton.hidden = !computer;
+  const keysButton = document.getElementById("app-keys") as HTMLButtonElement | null;
+  if (keysButton) keysButton.hidden = !computer;
+  // A game that lays itself out on a wider screen fills a computer's screen: as wide as the monitor at 320 lines
+  // (16:9 at most, a multiple of 4).
+  const screenWidth = computer && padProfile.wideScreen
+    ? Math.max(240, Math.min(568, Math.floor((320 * screen.width) / screen.height / 4) * 4)) : undefined;
   // Landscape sizes the screen column from the game's own aspect (240×320, 176×220, ...).
   const gameCanvas = document.getElementById("canvas") as HTMLCanvasElement;
   const questGuide = backend.rendering === "canvas" && isHeroesLore3(app.id) ? new Hl3QuestGuide(gameCanvas, app.id) : undefined;
@@ -141,6 +146,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   } : undefined;
   const updateScreenRatio = () => {
     if (gameCanvas.width > 0 && gameCanvas.height > 0) playerView.style.setProperty("--screen-ratio", String(gameCanvas.width / gameCanvas.height));
+    playerView.toggleAttribute("data-wide", gameCanvas.width > gameCanvas.height);
   };
   const screenRatioObserver = new MutationObserver(updateScreenRatio);
   screenRatioObserver.observe(gameCanvas, { attributes: true, attributeFilter: ["width", "height"] });
@@ -150,6 +156,26 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   fullscreenButton?.addEventListener("click", () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen?.().catch(() => {});
+  }, { signal: abortController.signal });
+  keysButton?.addEventListener("click", () => {
+    // Every key this game's pad shows (the arrows first, then attack), named as on the pad.
+    const actions: KeyAction[] = [
+      { key: "UP", label: "위" }, { key: "DOWN", label: "아래" }, { key: "LEFT", label: "왼쪽" }, { key: "RIGHT", label: "오른쪽" },
+    ];
+    const pad = [...buttons].filter(button => button.closest(".pad") && button.getClientRects().length > 0 && button.dataset.key);
+    pad.sort((a, b) => Number(b.dataset.key === "OK") - Number(a.dataset.key === "OK"));
+    for (const button of pad) {
+      const target = button.dataset.key as string;
+      const key = Object.values(defaultKeys).find(value => !DIRECTION_KEYS.has(value) && remapKey(padProfile, value) === target) ?? target;
+      if (actions.some(action => action.key === key)) continue;
+      const title = (button.querySelector("b") ?? button.querySelector("span"))?.textContent ?? key;
+      const caption = button.querySelector("b") ? button.querySelector("span")?.textContent : "";
+      actions.push({ key, label: caption ? `${title} (${caption})` : title });
+    }
+    const dialog = document.getElementById("key-settings-dialog") as HTMLDialogElement;
+    createIcons({ icons, root: dialog });
+    openKeySettings(dialog, app.id, actions, keyMap, defaultKeys,
+      () => showKeyboardKeys(buttons, keyMap, padProfile, computer));
   }, { signal: abortController.signal });
   const inputs = new Map<string, string>();
   let session: PlayerSession | undefined;
@@ -704,7 +730,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         void finish(event.cause ?? new Error(event.message));
         break;
     }
-  });
+  }, { screenWidth });
   void start.then(started => {
     session = started;
     if (started?.guest && isHeroesLore3(app.id)) motion = new InBetweenFrames(started, gameCanvas, new Hl3MotionGame(), app.id);

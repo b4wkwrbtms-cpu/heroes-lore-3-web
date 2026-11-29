@@ -152,7 +152,10 @@
               <button class="key key-util" data-key="*"><i data-lucide="map"></i><span>미니맵</span></button>
               <button class="key key-util" data-key="CALL"><i data-lucide="save"></i><span>퀵세이브</span></button>
               <button class="key key-util key-clr key-menu" data-key="CLR"><b>메뉴</b><span>CLR</span></button>
-              <!-- A computer (PadProfile.computer): the page over the whole screen. -->
+              <!-- A computer (PadProfile.computer): its own keyboard keys, and the page over the whole screen. -->
+              <button id="app-keys" class="icon-button pad-tool" type="button" title="키 설정" aria-label="키 설정" hidden>
+                <i data-lucide="keyboard"></i>
+              </button>
               <button id="app-fullscreen" class="icon-button pad-tool" type="button" title="전체 화면 (F11)" aria-label="전체 화면" hidden>
                 <i data-lucide="maximize"></i>
               </button>
@@ -292,6 +295,23 @@
           </label>
         </div>
         <p class="settings-credits">This project is based on <a href="https://github.com/dlunch/wie" target="_blank" rel="noopener noreferrer" data-external-link>wie</a>, created by Inseok Lee.</p>
+      </form>
+    </dialog>
+
+    <dialog id="key-settings-dialog" class="app-dialog">
+      <form method="dialog">
+        <header class="dialog-header">
+          <h2>키 설정</h2>
+          <button class="icon-button dialog-close" value="cancel" title="닫기" aria-label="닫기">
+            <i data-lucide="x"></i>
+          </button>
+        </header>
+        <p class="key-settings-help">바꿀 동작을 누른 다음 쓸 키를 누르세요. 취소는 Esc예요.</p>
+        <div class="key-settings-list"></div>
+        <footer class="dialog-actions">
+          <button class="secondary-command key-settings-reset" type="button">기본값으로 되돌리기</button>
+          <button value="cancel">완료</button>
+        </footer>
       </form>
     </dialog>
 

@@ -70,7 +70,8 @@ export interface Wie {
   deleteApp(id: string): Promise<void>;
   readSettings(): Promise<Settings>;
   writeSettings(settings: Settings): Promise<void>;
-  startApp(id: string, onEvent: (event: SessionEvent) => void): Promise<PlayerSession | undefined>;
+  /** `screenWidth`: a wider screen for this session, where the game supports one (see widenGameArchive). */
+  startApp(id: string, onEvent: (event: SessionEvent) => void, options?: { screenWidth?: number }): Promise<PlayerSession | undefined>;
 }
 
 export const initializeWie = async (): Promise<Wie> => {

@@ -8,7 +8,7 @@ const { zipSync, unzipSync } = require("fflate");
 const ts = require("typescript");
 const digest = data => createHash("sha256").update(data).digest("hex");
 
-function load() {
+function load(name = "prepareGameArchive") {
   const source = fs.readFileSync(path.join(__dirname, "../src/ts/game_update.ts"), "utf8").replaceAll("import.meta.url", '"https://test.invalid/game_update.js"');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
@@ -16,7 +16,7 @@ function load() {
     fetch: () => { throw Error("unexpected fetch"); },
     require: dep => dep === "fflate" ? require(dep) : { isHeroesLore3: id => id === "PD119037" },
   });
-  return exports.prepareGameArchive;
+  return exports[name];
 }
 
 function fixture() {
@@ -68,3 +68,21 @@ test("the four actual released archives all produce the verified native patch", 
     assert.equal(await prepare("PD119037",output,update),output);
   }
 });
+
+test("a wider screen changes only the startup width of 영웅서기 3, and only for the session's copy", () => {
+  const widen = load("widenGameArchive");
+  const binary = Buffer.alloc(0x60);
+  binary.writeUInt32LE(0xe3a020f0, 0x34 + 0x18); // mov r2, #240
+  const archive = zipSync({ app_info: Buffer.from("FSize:1\nPID:PD119037\n"), "0002865E.jar": zipSync({ "binary.mod": binary, "res/a": Buffer.from("kept") }) });
+  const before = Buffer.from(archive), wide = widen("PD119037", archive, 568);
+  const jar = unzipSync(unzipSync(wide)["0002865E.jar"]);
+  assert.equal(Buffer.from(jar["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a02f8e, "mov r2, #568");
+  assert.equal(Buffer.from(jar["res/a"]).toString(), "kept");
+  assert.match(Buffer.from(unzipSync(wide).app_info).toString("latin1"), new RegExp(`FSize:${unzipSync(wide)["0002865E.jar"].length}\n`));
+  assert.deepEqual(Buffer.from(archive), before, "stored archive untouched");
+  for (const [id, width] of [["PD005362", 568], ["PD119037", 240], ["PD119037", 570], ["PD119037", 1024]]) assert.equal(widen(id, archive, width), archive);
+  const other = Buffer.from(binary); other.writeUInt32LE(0xe3a02f8e, 0x34 + 0x18);
+  const changed = zipSync({ app_info: Buffer.from("FSize:1\n"), "0002865E.jar": zipSync({ "binary.mod": other }) });
+  assert.equal(widen("PD119037", changed, 480), changed, "another binary stays as it is");
+});
+

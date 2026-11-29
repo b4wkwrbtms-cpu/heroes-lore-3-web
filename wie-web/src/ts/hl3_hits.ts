@@ -55,7 +55,8 @@ export class Hl3HitTracker {
     }
     const width = read(STATE + 0x44), height = read(STATE + 0x48);
     const mapWidth = signed16(read(map + 0x50, 2)), mapHeight = signed16(read(map + 0x52, 2));
-    if (width !== 240 || height !== 320 || mapWidth <= 0 || mapHeight <= 0) {
+    // 320 lines; 240 wide, or wider on a computer (widenGameArchive).
+    if (width < 240 || width > 1020 || height !== 320 || mapWidth <= 0 || mapHeight <= 0) {
       this.reset();
       return false;
     }

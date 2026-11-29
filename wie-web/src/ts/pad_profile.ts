@@ -44,6 +44,11 @@ export interface PadProfile {
    * on both sides for the mouse, every pad button's keyboard key shown on it, and a fullscreen button.
    */
   computer?: boolean;
+  /**
+   * The game lays itself out on a wider screen than its own (see widenGameArchive), so on a computer it gets one as
+   * wide as the monitor instead of the pad on both sides.
+   */
+  wideScreen?: boolean;
 }
 
 const DEFAULT_PROFILE: PadProfile = {
@@ -53,9 +58,9 @@ const DEFAULT_PROFILE: PadProfile = {
 
 /**
  * 영웅서기3: the default keys; the name only selects its own pad sizes (bigger quick slots and stick). On a computer
- * V is 퀵세이브, the only pad button without a key of its own.
+ * V is 퀵세이브, the only pad button without a key of its own, and the game fills a wide screen.
  */
-const HEROES_LORE_3_PROFILE: PadProfile = { ...DEFAULT_PROFILE, name: "hl3", keyboard: { KeyV: "CALL" }, computer: true };
+const HEROES_LORE_3_PROFILE: PadProfile = { ...DEFAULT_PROFILE, name: "hl3", keyboard: { KeyV: "CALL" }, computer: true, wideScreen: true };
 
 /**
  * 이노티아 연대기 (Com2uS, 2007): every screen (title menus, pop-ups, dialogs with 승낙/거절, the field and its menus)

@@ -4,7 +4,7 @@ import { AppLibraryStore } from "../app_library_store";
 import type { LibraryApp, Wie } from "../backend";
 import { configStore } from "../config_store";
 import { resetGameProgress } from "../game_reset";
-import { prepareGameArchive } from "../game_update";
+import { prepareGameArchive, widenGameArchive } from "../game_update";
 import { t } from "../i18n";
 import { setMasterVolume, setPcmVolume } from "../midi";
 import { startWasmSession } from "./wasm";
@@ -54,7 +54,7 @@ export const initializeWie = async (): Promise<Wie> => {
       setMasterVolume(settings.midiVolume);
       setPcmVolume(settings.pcmVolume);
     },
-    async startApp(id, onEvent) {
+    async startApp(id, onEvent, options) {
       const [app, archive, settings, fontResponse] = await Promise.all([
         store.getApp(id),
         store.getArchive(id),
@@ -70,7 +70,8 @@ export const initializeWie = async (): Promise<Wie> => {
       const reset = await resetGameProgress(app.id);
       setMasterVolume(settings.midiVolume);
       setPcmVolume(settings.pcmVolume);
-      const session = await startWasmSession(app.filename, readyArchive, fontData, onEvent);
+      const sessionArchive = options?.screenWidth ? widenGameArchive(app.id, readyArchive, options.screenWidth) : readyArchive;
+      const session = await startWasmSession(app.filename, sessionArchive, fontData, onEvent);
       if (reset) onEvent({ type: "warning", message: "영웅서기 3을 새 게임으로 초기화했어요. 돈 무한 · 제련석 없이 강화 · 성공률 80%" });
       return session;
     },
