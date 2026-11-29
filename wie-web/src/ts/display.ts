@@ -233,9 +233,11 @@ export const HD_DISPLAY_STYLE: DisplayStyle = { upscaler: "xbr", glow: 0.6, vivi
 export const HL3_DISPLAY_STYLE: DisplayStyle = { upscaler: "xbr", glow: 0.85, vivid: 0.6 };
 /**
  * 영웅서기3 on a computer, where the picture is large: the same, and the soft parts of the picture (the see-through
- * light of attacks and skills, shading) are drawn smoothly instead of as enlarged squares, like the edges are.
+ * light of attacks and skills, shading) are drawn smoothly instead of as enlarged squares, like the edges are. The
+ * player picks how far: `strong` smooths nearly all of an effect while characters' outlines stay crisp.
  */
-export const HL3_COMPUTER_DISPLAY_STYLE: DisplayStyle = { ...HL3_DISPLAY_STYLE, soften: 1, softEdge: [6, 16] };
+export const hl3ComputerDisplayStyle = (level: string): DisplayStyle =>
+  level === "off" ? HL3_DISPLAY_STYLE : { ...HL3_DISPLAY_STYLE, soften: 1, softEdge: level === "normal" ? [12, 28] : [20, 44] };
 
 interface Pass {
   program: WebGLProgram;

@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/browser";
 import { wasmIntegration } from "@sentry/wasm";
 
 import { recordPageView } from "./analytics";
-import { DEFAULT_DISPLAY_STYLE, HD_DISPLAY_STYLE, HL3_COMPUTER_DISPLAY_STYLE, HL3_DISPLAY_STYLE, HqDisplay, setCurrentDisplay } from "./display";
+import { DEFAULT_DISPLAY_STYLE, HD_DISPLAY_STYLE, HqDisplay, hl3ComputerDisplayStyle, setCurrentDisplay } from "./display";
 import { setBgmEngine } from "./midi";
 import { loadGamePreference, storeGamePreference } from "./game_preferences";
 import { isHeroesLore3 } from "./hl3";
@@ -49,6 +49,13 @@ const main = async () => {
   }
 
   let presentationApp: LibraryApp | undefined;
+  const smoothingSetting = document.getElementById("effect-smooth-setting");
+  const smoothingSelect = document.getElementById("effect-smooth") as HTMLSelectElement | null;
+  smoothingSelect?.addEventListener("change", () => {
+    if (!presentationApp) return;
+    storeGamePreference(presentationApp.id, "effect_smooth", smoothingSelect.value);
+    display?.setStyle(hl3ComputerDisplayStyle(smoothingSelect.value));
+  });
   const presentationOptions = [
     { id: "screen-quality", key: "screen_quality", fallback: "hq", alternate: "pixel", apply(value: string) {
       document.documentElement.dataset.screenQuality = value;
@@ -63,10 +70,14 @@ const main = async () => {
   ];
   const activatePresentation = (app?: LibraryApp) => {
     presentationApp = app;
-    // 영웅서기3·제로·4 are drawn the way the 영웅서기5 player draws its game, 영웅서기3 with softer light (stronger
-    // light on a computer).
+    // 영웅서기3·제로·4 are drawn the way the 영웅서기5 player draws its game, 영웅서기3 with softer light (and on a
+    // computer, its effects smoothed as far as the player chose).
     const hd = app && (isZero(app) || isHeroesLore4(app));
-    const hl3 = app && isHeroesLore3(app.id) ? (padProfileFor(app).computer && onComputer() ? HL3_COMPUTER_DISPLAY_STYLE : HL3_DISPLAY_STYLE) : undefined;
+    const hl3Computer = !!app && isHeroesLore3(app.id) && !!padProfileFor(app).computer && onComputer();
+    if (smoothingSetting) smoothingSetting.hidden = !hl3Computer;
+    const smoothing = hl3Computer ? loadGamePreference(app.id, "effect_smooth", "strong") : "off";
+    if (smoothingSelect) smoothingSelect.value = smoothing;
+    const hl3 = app && isHeroesLore3(app.id) ? hl3ComputerDisplayStyle(smoothing) : undefined;
     display?.setStyle(hl3 ?? (hd ? HD_DISPLAY_STYLE : DEFAULT_DISPLAY_STYLE));
     for (const option of presentationOptions) {
       const select = document.getElementById(option.id) as HTMLSelectElement | null;
