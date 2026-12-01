@@ -110,6 +110,12 @@
       .keys button { font: inherit; font-size: 13.5px; min-width: 92px; padding: 7px 10px; border-radius: 9px; border: 1px solid #3c4052; background: #23252f; color: #fff; }
       .keys button.wait { background: #e07a2c; border-color: #f0954a; }
       #dropHint { display: none; }
+      #mpWiz {
+        position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); transform: translateX(-50%); z-index: 40;
+        width: min(420px, 92vw); background: rgba(20,21,30,.94); border: 1px solid #e07a2c; border-radius: 14px; padding: 12px 14px;
+        color: #fff; font-size: 14px; line-height: 1.5; touch-action: manipulation;
+      }
+      #mpWiz[hidden] { display: none; }
       .card.wide { width: min(760px, 100%); }
       #kcTable { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 6px 12px; align-items: center; }
       #kcTable .kl { font-size: 14px; color: #ddd; }
@@ -148,6 +154,10 @@
       <button id="deskGear" title="설정 (Esc / F1)">⚙︎</button>
     </div>
     <div id="toast"></div>
+    <div id="mpWiz" hidden>
+      <div id="mpWizText"></div>
+      <div class="row" style="margin-top:8px"><button class="ui sm" id="mpWizNext">다음</button><button class="ui sm" id="mpWizCancel">취소</button></div>
+    </div>
 
     <div id="home" class="overlay">
       <div class="card">
@@ -211,6 +221,12 @@
         <p class="muted">게임 안에서 저장하면 몇 초 뒤 자동으로 이 기기에 보관돼요. 홈 화면 아이콘을 지우면 세이브도 지워지니 가끔 내보내 두세요.</p>
         <div class="row"><button class="ui" id="savExport">세이브 내보내기</button><button class="ui" id="savImport">세이브 가져오기</button></div>
         <input id="savFile" type="file" hidden />
+        <h2>기본 규칙</h2>
+        <label class="line">경험치 3배 · 새 게임 시작 메소 200만 <input type="checkbox" id="setRules" /></label>
+        <p class="muted">켜 두면 게임을 불러올 때 자동으로 들어가요. 켜고 끈 뒤에는 앱을 다시 열어야 적용돼요. 메소 200만은 새 게임을 시작할 때(캐릭터 첫 장) 들어와요.</p>
+        <label class="line">MP 무한 <input type="checkbox" id="setMpInf" /></label>
+        <p class="muted" id="mpInfState"></p>
+        <button class="ui" id="mpSetup">MP 무한 설정하기 (처음 한 번, 30초)</button>
         <h2>치트</h2>
         <button class="ui" id="openCheat">✨ 치트 (메모리 검색·고정·코드)</button>
         <h2>게임 파일</h2>
@@ -283,7 +299,7 @@
       const SKEY = "mapleds.settings.v1";
       const settings = Object.assign(
         { filter: "sharp", fps: "60", size: 100, alpha: 70, turbo: false, turboB: false, bigScreen: "0", hud: false,
-          mode: "auto", deskFilter: "hq", deskLayout: "focus", binds: null },
+          mode: "auto", deskFilter: "hq", deskLayout: "focus", binds: null, rules: true, mpInf: false },
         (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })()
       );
       function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} }
@@ -415,6 +431,7 @@
             M.HEAPU8.set(part, ptr + off);
             showProgress(0.1 + 0.85 * (off + part.length) / size, `게임 불러오는 중… ${Math.round(((off + part.length) / size) * 100)}%`);
           }
+          if (settings.rules && header.code === "YMPK") await applyRules(ptr, size);
           const sav = await idbGet("sav:" + gameId);
           if (sav && sav.length) M.HEAPU8.set(sav, M._savGetPointer(sav.length));
           M._savUpdateChangeFlag();
@@ -426,6 +443,7 @@
           }
           audioView = new Int16Array(M.HEAPU8.buffer, M._getSymbol(6), 16384 * 2);
           ramPtr = M._getSymbol(7) || 0;
+          if (ramOk()) ram = new DataView(M.HEAPU8.buffer, ramPtr, RAM_SIZE);
           loadCheats();
           $("home").hidden = true;
           $("prog").hidden = true;
@@ -841,6 +859,7 @@
         $("setSize").value = settings.size; $("setAlpha").value = settings.alpha;
         $("setTurbo").checked = settings.turbo; $("setTurboB").checked = settings.turboB; $("setHud").checked = settings.hud;
         document.body.classList.toggle("desk", isDesk());
+        syncMp();
       }
       document.querySelectorAll(".seg").forEach((seg) => {
         seg.addEventListener("click", (e) => {
@@ -923,6 +942,16 @@
       }
       function applyCheats() {
         if (!ram) return;
+        if (settings.mpInf && cheat.mp && !mpBad) {
+          for (const e of cheat.mp) {
+            const o = e.addr & (RAM_SIZE - 1);
+            const cur = ramRead(o, e.size);
+            const max = e.maxAddr ? ramRead(e.maxAddr & (RAM_SIZE - 1), e.size) : e.full;
+            // only touch it while it still looks like MP (0..max); otherwise the address moved
+            if (max > 0 && max <= 99999 && cur <= max) { if (cur !== max) ramWrite(e.addr, e.size, max); }
+            else if (++mpMiss > 600) { mpBad = true; toast("MP 위치가 바뀐 것 같아요. 설정에서 MP 무한을 다시 설정해 주세요.", 4000); }
+          }
+        }
         for (const f of cheat.frozen) if (f.on) ramWrite(f.addr, f.size, f.value);
         if (cheat.codesOn) for (const c of parsedCodes) ramWrite(c.addr, c.size, c.value);
       }
@@ -1448,6 +1477,91 @@
         const f = e.dataTransfer && e.dataTransfer.files[0];
         if (f) importChosen(f);
       });
+
+      // ---------- built-in rules: monster EXP x3, new-game meso 2,000,000 ----------
+      async function applyRules(ptr, size) {
+        try {
+          const r = await (await fetch("rules.json", { cache: "no-cache" })).json();
+          let n = 0, skip = 0;
+          for (const [off, orig, neu] of r.patches) {
+            const len = orig.length / 2;
+            if (off + len > size) { skip++; continue; }
+            let same = true;
+            for (let i = 0; i < len; i++) if (M.HEAPU8[ptr + off + i] !== parseInt(orig.substr(i * 2, 2), 16)) { same = false; break; }
+            if (!same) { skip++; continue; }
+            for (let i = 0; i < len; i++) M.HEAPU8[ptr + off + i] = parseInt(neu.substr(i * 2, 2), 16);
+            n++;
+          }
+          if (n) setTimeout(() => toast("기본 규칙 적용: 경험치 3배 · 새 게임 메소 200만", 3000), 800);
+          console.log("rules applied", n, "skipped", skip);
+        } catch (e) { console.warn("rules", e); }
+      }
+      $("setRules").onchange = () => { settings.rules = $("setRules").checked; saveSettings(); toast("앱을 다시 열면 적용돼요."); };
+
+      // ---------- MP infinite: one-time guided finder ----------
+      let mpMiss = 0, mpBad = false, wiz = null;
+      function syncMp() {
+        $("setRules").checked = !!settings.rules;
+        $("setMpInf").checked = !!settings.mpInf && !!cheat.mp;
+        $("mpInfState").textContent = cheat.mp ? (settings.mpInf ? "켜짐 — MP가 항상 가득 차 있어요." : "설정돼 있어요. 위 스위치로 켜고 끌 수 있어요.")
+          : "아직 설정 전이에요. 게임 안에서 MP가 가득 찬 상태로 아래 버튼을 누르면 30초 만에 끝나요.";
+      }
+      $("setMpInf").onchange = () => {
+        if ($("setMpInf").checked && !cheat.mp) { $("setMpInf").checked = false; toast("먼저 'MP 무한 설정하기'를 해 주세요."); return; }
+        settings.mpInf = $("setMpInf").checked; mpBad = false; mpMiss = 0; saveSettings(); syncMp();
+      };
+      const snapRam = () => new Uint8Array(M.HEAPU8.buffer, ramPtr, RAM_SIZE).slice();
+      const rdS = (b, o, sz) => sz === 4 ? (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0 : b[o] | (b[o + 1] << 8);
+      function showWiz(t) { $("mpWizText").textContent = t; $("mpWiz").hidden = false; }
+      function endWiz(t) { wiz = null; $("mpWiz").hidden = true; if (t) toast(t, 3500); }
+      $("mpSetup").onclick = () => {
+        if (!started || !ramOk()) { toast("게임을 시작한 뒤, 게임 안에서 할 수 있어요."); return; }
+        if (!ram) ram = new DataView(M.HEAPU8.buffer, ramPtr, RAM_SIZE);
+        wiz = { step: 0, s1: snapRam(), cand: null, rounds: 0 };
+        closeMenu();
+        showWiz("① 스킬을 한 번 써서 MP를 조금 줄인 다음 [다음]을 누르세요.");
+      };
+      $("mpWizCancel").onclick = () => endWiz("MP 설정을 취소했어요.");
+      $("mpWizNext").onclick = () => {
+        if (!wiz) return;
+        const now = snapRam();
+        if (wiz.step === 0 || wiz.step === 2) {
+          // MP just went down
+          if (!wiz.cand) {
+            const c = [];
+            for (const sz of [2, 4]) for (let o = 0; o + sz <= RAM_SIZE; o += sz) {
+              const a = rdS(wiz.s1, o, sz), b = rdS(now, o, sz);
+              if (a > 0 && a <= 99999 && b < a && a - b <= 5000) c.push({ o, sz, full: a });
+            }
+            wiz.cand = c;
+          } else wiz.cand = wiz.cand.filter((e) => rdS(now, e.o, e.sz) < e.full);
+          wiz.prev = now; wiz.step = 1;
+          if (!wiz.cand.length) return endWiz("MP를 못 찾았어요. MP가 가득 찬 상태에서 다시 해 주세요.");
+          showWiz("② 이제 가만히 서서 MP가 다시 가득 찰 때까지 기다린 뒤 [다음]을 누르세요.");
+        } else {
+          // MP back to full
+          wiz.cand = wiz.cand.filter((e) => rdS(now, e.o, e.sz) === e.full && rdS(wiz.prev, e.o, e.sz) < e.full);
+          wiz.rounds++;
+          // prefer the 2-byte field when a 4-byte read at the same place also matched
+          const two = new Set(wiz.cand.filter((e) => e.sz === 2).map((e) => e.o));
+          wiz.cand = wiz.cand.filter((e) => !(e.sz === 4 && two.has(e.o)));
+          if (!wiz.cand.length) return endWiz("MP를 못 찾았어요. MP가 꽉 찼는지 확인하고 다시 해 주세요.");
+          if (wiz.cand.length > 2 && wiz.rounds < 4) { wiz.step = 2; return showWiz(`③ 후보가 ${wiz.cand.length}개 남았어요. 스킬을 한 번 더 쓴 다음 [다음]을 누르세요.`); }
+          if (wiz.cand.length > 2) return endWiz("후보가 너무 많아요. 잠시 뒤 다시 해 주세요.");
+          cheat.mp = wiz.cand.map((e) => {
+            // MaxMP usually sits right next to MP and never changed during the test
+            let maxAddr = 0;
+            for (let d = -32; d <= 32; d += e.sz) {
+              const q = e.o + d;
+              if (!d || q < 0 || q + e.sz > RAM_SIZE) continue;
+              if (rdS(wiz.s1, q, e.sz) === e.full && rdS(wiz.prev, q, e.sz) === e.full && rdS(now, q, e.sz) === e.full) { maxAddr = (q | 0x02000000) >>> 0; break; }
+            }
+            return { addr: (e.o | 0x02000000) >>> 0, size: e.sz, full: e.full, maxAddr };
+          });
+          settings.mpInf = true; mpBad = false; mpMiss = 0; saveSettings(); saveCheats();
+          endWiz("MP 무한이 켜졌어요! 다음부터는 자동으로 켜져요.");
+        }
+      };
 
       // ---------- boot ----------
       refreshHome().then(() => {
