@@ -60,7 +60,13 @@
     letterbox: "on",
     contextMenu: "off",
     quality: "high",
-    warnOnUnsupportedContent: false
+    warnOnUnsupportedContent: false,
+    // 한글·한자 글꼴: 게임 글자 칸이 쓰는 컴퓨터 글꼴(新細明體 등)이 에뮬레이터에 없어 글자가 안 보이던 문제 해결
+    fontSources: ["kr-font.swf"],
+    defaultFonts: {
+      sans: ["SingleMapleKR"], serif: ["SingleMapleKR"], typewriter: ["SingleMapleKR"],
+      japaneseGothic: ["SingleMapleKR"], japaneseGothicMono: ["SingleMapleKR"], japaneseMincho: ["SingleMapleKR"]
+    }
   };
 </script>
 <script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
