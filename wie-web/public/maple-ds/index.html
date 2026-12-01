@@ -133,7 +133,7 @@
       #kcTest { display: flex; flex-wrap: wrap; gap: 5px; }
       #kcTest .chip.lit { background: #e07a2c; border-color: #f0954a; color: #fff; font-weight: 700; }
       #deskGear {
-        position: absolute; right: 14px; top: 12px; z-index: 6; display: none; width: 40px; height: 40px; border-radius: 12px;
+        position: absolute; left: 14px; top: 12px; z-index: 6; display: none; width: 40px; height: 40px; border-radius: 12px;
         border: 1px solid rgba(255,255,255,.2); background: rgba(30,31,40,.7); color: #ddd; font-size: 20px; cursor: pointer; transition: opacity .3s;
       }
       #deskGear:hover { background: rgba(224,122,44,.85); color: #fff; }
@@ -190,9 +190,14 @@
           <div class="seg" data-key="deskFilter"><button data-v="hq">고화질 다듬기</button><button data-v="sharp">선명하게</button><button data-v="pixel">도트 그대로</button><button data-v="smooth">부드럽게</button></div>
           <p class="muted">고화질 다듬기(추천): 도트를 4배로 키우면서 계단처럼 깨지는 대각선·곡선만 이어 붙여요. 픽셀 그림 느낌은 그대로, 큰 화면에서도 갈라지지 않아요.</p>
           <h2>화면 배치 (컴퓨터)</h2>
-          <div class="seg" data-key="deskLayout"><button data-v="focus">큰 화면 + 옆 화면</button><button data-v="side">나란히</button><button data-v="stack">위아래</button></div>
+          <div class="seg" data-key="deskLayout"><button data-v="single">한 화면 크게</button><button data-v="focus">큰 화면 + 옆 화면</button><button data-v="side">나란히</button><button data-v="stack">위아래</button></div>
           <p class="muted">큰 화면 + 옆 화면: 와이드 화면에 꼭 맞게 한 화면을 세로 가득 키우고, 남는 오른쪽에 다른 화면과 키 안내를 둬요. 아래 화면은 어디 있든 마우스로 클릭(터치)할 수 있어요.</p>
           <div class="seg" data-key="bigScreen"><button data-v="0">위 화면 크게</button><button data-v="1">아래 화면 크게</button></div>
+          <p class="muted">한 화면 크게: 게임 화면이 노트북 화면 높이를 꽉 채우고, 다른 화면은 구석의 작은 창으로 보여요.</p>
+          <h2>화면 비율 (컴퓨터)</h2>
+          <div class="seg" data-key="deskStretchS"><button data-v="0">비율 유지</button><button data-v="1">꽉 채우기</button></div>
+          <p class="muted">꽉 채우기: 검은 여백 없이 노트북 화면 전체를 채워요(그림이 옆으로 조금 넓어져요). '한 화면 크게'에서만 적용돼요.</p>
+          <label class="line">게임 시작하면 자동으로 전체 화면 <input type="checkbox" id="setAutoFull" /></label>
           <h2>키 설정</h2>
           <p class="muted">기능마다 키를 3개까지, 키 하나로 여러 버튼을 한 번에 누르는 조합 키도 만들 수 있어요.</p>
           <div class="row"><button class="ui" id="openKeys">⌨ 키 설정 열기</button><button class="ui" id="goFull">전체 화면</button></div>
@@ -301,9 +306,10 @@
       const SKEY = "mapleds.settings.v1";
       const settings = Object.assign(
         { filter: "sharp", fps: "60", size: 100, alpha: 70, turbo: false, turboB: false, bigScreen: "0", hud: false,
-          mode: "auto", deskFilter: "hq", deskLayout: "focus", binds: null, rules: true, mpInf: false },
+          mode: "auto", deskFilter: "hq", deskLayout: "focus", binds: null, rules: true, mpInf: false, deskAutoFull: true, deskStretch: false, deskLayoutV: 0 },
         (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })()
       );
+      if (settings.deskLayoutV < 2) { settings.deskLayout = "single"; settings.deskLayoutV = 2; try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} }
       function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} }
 
       let toastTimer = 0;
@@ -414,6 +420,9 @@
       }
 
       $("btnStart").onclick = async () => {
+        if (isDesk() && settings.deskAutoFull && !document.fullscreenElement && !document.webkitFullscreenElement) {
+          try { const el = document.documentElement; const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+        }
         $("err").textContent = "";
         $("btnStart").disabled = $("btnImport").disabled = true;
         initAudio();
@@ -856,16 +865,19 @@
       }
       function syncMenu() {
         document.querySelectorAll(".seg").forEach((seg) => {
-          seg.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", String(settings[seg.dataset.key]) === b.dataset.v));
+          const cur = seg.dataset.key === "deskStretchS" ? (settings.deskStretch ? "1" : "0") : String(settings[seg.dataset.key]);
+          seg.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", cur === b.dataset.v));
         });
         $("setSize").value = settings.size; $("setAlpha").value = settings.alpha;
         $("setTurbo").checked = settings.turbo; $("setTurboB").checked = settings.turboB; $("setHud").checked = settings.hud;
         document.body.classList.toggle("desk", isDesk());
         syncMp();
+        $("setAutoFull").checked = !!settings.deskAutoFull;
       }
       document.querySelectorAll(".seg").forEach((seg) => {
         seg.addEventListener("click", (e) => {
           const b = e.target.closest("button"); if (!b) return;
+          if (seg.dataset.key === "deskStretchS") { settings.deskStretch = b.dataset.v === "1"; saveSettings(); syncMenu(); return; }
           settings[seg.dataset.key] = b.dataset.v;
           if (seg.dataset.key === "bigScreen") swap = b.dataset.v === "1";
           if (seg.dataset.key === "mode") applyMode();
@@ -1295,7 +1307,7 @@
         else { const el = d.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
       }
       $("goFull").onclick = toggleFull;
-      const LAYOUTS = [["focus", "큰 화면 + 옆 화면"], ["side", "나란히"], ["stack", "위아래"]];
+      const LAYOUTS = [["single", "한 화면 크게"], ["focus", "큰 화면 + 옆 화면"], ["side", "나란히"], ["stack", "위아래"]];
       function updateKeyGuide() {
         const g = $("keyguide"); if (!g) return;
         const b = getBinds(), n = (a) => (b[a] || []).slice(0, 2).map(keyName).join(" / ") || "—";
@@ -1319,7 +1331,24 @@
         const W = innerWidth, H = innerHeight, m = Math.round(Math.min(W, H) * 0.014) + 6;
         const lay = settings.deskLayout;
         let big, small, guide = null;
-        if (lay === "side") {
+        if (lay === "single") {
+          // the game screen fills the whole height (or the whole screen when stretched); the other screen is a small window
+          let mw, mh;
+          if (settings.deskStretch) { mw = W; mh = H; }
+          else { mh = H; mw = H * 4 / 3; if (mw > W) { mw = W; mh = W * 0.75; } }
+          const x0 = (W - mw) / 2, y0 = (H - mh) / 2;
+          big = { x: x0, y: y0, w: mw, h: mh };
+          const bar = (W - mw) / 2;
+          if (bar >= 150) {
+            const sw = Math.min(bar - 2 * m, 360), sh = sw * 0.75;
+            small = { x: x0 + mw + (bar - sw) / 2, y: m, w: sw, h: sh };
+            guide = { x: small.x, y: small.y + sh + m, w: sw };
+          } else {
+            const sw = Math.max(200, Math.min(W * 0.2, 320)), sh = sw * 0.75;
+            small = { x: W - sw - m, y: m, w: sw, h: sh, over: true };
+          }
+          if (swap) { rects.s1 = big; rects.s0 = small; } else { rects.s0 = big; rects.s1 = small; }
+        } else if (lay === "side") {
           const s = Math.min((W - 3 * m) / 512, (H - 2 * m) / 192);
           const w = 256 * s, h = 192 * s, x0 = (W - 2 * w - m) / 2, y0 = (H - h) / 2;
           rects.s0 = { x: x0, y: y0, w, h }; rects.s1 = { x: x0 + w + m, y: y0, w, h };
@@ -1345,7 +1374,7 @@
         updateKeyGuide();
         if (guide && started && H - guide.y > 200) { g.style.display = "block"; g.style.left = guide.x + "px"; g.style.top = guide.y + "px"; g.style.width = guide.w + "px"; }
         else g.style.display = "none";
-        const main = lay === "focus" ? big : rects.s0;
+        const main = lay === "focus" || lay === "single" ? big : rects.s0;
         $("hud").style.left = (main.x + 6) + "px"; $("hud").style.top = (main.y + 6) + "px";
         $("hud").style.display = settings.hud && started ? "block" : "none";
         if (!glr) glInit();
@@ -1362,6 +1391,12 @@
         if (started) draw();
       }
       addEventListener("fullscreenchange", () => setTimeout(layout, 60));
+      $("app").addEventListener("dblclick", (e) => {
+        if (!isDesk() || !started) return;
+        const r = rects.s1;
+        if (e.clientX >= r.x && e.clientX < r.x + r.w && e.clientY >= r.y && e.clientY < r.y + r.h) return; // touch screen: no toggle
+        toggleFull();
+      });
 
       // ---- WebGL pixel-art renderer ----
       // Each screen: upload 256x192 -> Scale2x -> Scale2x (1024x768, smooth diagonals, crisp pixel art)
@@ -1383,11 +1418,11 @@
           else if(L){if(eq(D,C)&&!eq(D,B)&&!eq(C,A))o=C;}
           else{if(eq(B,D)&&!eq(B,A)&&!eq(D,C))o=D;}
           gl_FragColor=vec4(o,1.0);}`;
-        const OUT = `precision highp float;uniform sampler2D t;uniform vec2 sz;uniform vec2 osz;uniform float sharp;varying vec2 uv;
+        const OUT = `precision highp float;uniform sampler2D t;uniform vec2 sz;uniform vec2 osz;uniform float sharp;uniform float alpha;varying vec2 uv;
           void main(){vec2 st=vec2(uv.x,1.0-uv.y);
           if(sharp>0.5){vec2 tx=st*sz;vec2 sc=max(floor(osz/sz),vec2(1.0));vec2 fl=floor(tx);vec2 f=tx-fl-0.5;
           vec2 rr=0.5-0.5/sc;vec2 g=(f-clamp(f,-rr,rr))*sc+0.5;st=(fl+g)/sz;}
-          gl_FragColor=vec4(texture2D(t,st).rgb,1.0);}`;
+          gl_FragColor=vec4(texture2D(t,st).rgb,alpha);}`;
         function prog(fs) {
           const p = gl.createProgram();
           for (const [type, srcText] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
@@ -1397,7 +1432,7 @@
           }
           gl.bindAttribLocation(p, 0, "p"); gl.linkProgram(p);
           if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-          return { p, t: gl.getUniformLocation(p, "t"), sz: gl.getUniformLocation(p, "sz"), osz: gl.getUniformLocation(p, "osz"), sharp: gl.getUniformLocation(p, "sharp") };
+          return { p, t: gl.getUniformLocation(p, "t"), sz: gl.getUniformLocation(p, "sz"), osz: gl.getUniformLocation(p, "osz"), sharp: gl.getUniformLocation(p, "sharp"), alpha: gl.getUniformLocation(p, "alpha") };
         }
         function tex(w, h) {
           const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -1436,7 +1471,8 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, c.width, c.height);
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-        for (let i = 0; i < 2; i++) {
+        const order = rects.s0.w * rects.s0.h >= rects.s1.w * rects.s1.h ? [0, 1] : [1, 0];
+        for (const i of order) {
           const s = glr.scr[i], r = i ? rects.s1 : rects.s0;
           if (!s.view || s.view.buffer !== M.HEAPU8.buffer) s.view = new Uint8Array(FB[i].data.buffer, FB[i].data.byteOffset, 256 * 192 * 4);
           gl.bindTexture(gl.TEXTURE_2D, s.src);
@@ -1459,6 +1495,9 @@
           glPass(glr.out, finalTex, fw, fh);
           gl.uniform2f(glr.out.osz, vw, vh);
           gl.uniform1f(glr.out.sharp, mode === "smooth" || mode === "pixel" ? 0 : 1);
+          // a small window drawn over the game is slightly see-through
+          if (r.over) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(glr.out.alpha, 0.82); }
+          else { gl.disable(gl.BLEND); gl.uniform1f(glr.out.alpha, 1); }
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
       }
@@ -1498,6 +1537,7 @@
           console.log("rules applied", n, "skipped", skip);
         } catch (e) { console.warn("rules", e); }
       }
+      $("setAutoFull").onchange = () => { settings.deskAutoFull = $("setAutoFull").checked; saveSettings(); };
       $("setRules").onchange = () => { settings.rules = $("setRules").checked; saveSettings(); toast("앱을 다시 열면 적용돼요."); };
 
       // ---------- MP infinite: one-time guided finder ----------
