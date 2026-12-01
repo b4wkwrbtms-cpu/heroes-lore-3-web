@@ -62,7 +62,7 @@
     quality: "high",
     warnOnUnsupportedContent: false,
     // 한글·한자 글꼴: 게임 글자 칸이 쓰는 컴퓨터 글꼴(新細明體 등)이 에뮬레이터에 없어 글자가 안 보이던 문제 해결
-    fontSources: ["kr-font.swf"],
+    fontSources: ["kr-font.swf?v=20261202b"],
     defaultFonts: {
       sans: ["SingleMapleKR"], serif: ["SingleMapleKR"], typewriter: ["SingleMapleKR"],
       japaneseGothic: ["SingleMapleKR"], japaneseGothicMono: ["SingleMapleKR"], japaneseMincho: ["SingleMapleKR"]
@@ -78,7 +78,7 @@
     const ruffle = window.RufflePlayer.newest();
     player = ruffle.createPlayer();
     stage.appendChild(player); window.__player = player;
-    player.load(new URLSearchParams(location.search).get("lang")==="zh" ? "game-zh.swf" : "game.swf").catch(e => {
+    player.load(new URLSearchParams(location.search).get("lang")==="zh" ? "game-zh.swf" : "game.swf?v=20261202b").catch(e => {
       msg.textContent = '불러오기 실패: 인터넷 연결 확인, 그리고 파일을 더블클릭이 아니라 웹서버(실행.bat 또는 GitHub Pages)로 여세요.';
       console.error(e);
     });
