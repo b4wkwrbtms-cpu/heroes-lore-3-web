@@ -1,0 +1,1460 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="커비 DS" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>별의 커비 울트라 슈퍼 디럭스</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="icon" href="icon-192.png" />
+    <style>
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        margin: 0; height: 100%; background: #000; color: #eee; overflow: hidden;
+        font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+        -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+        overscroll-behavior: none; touch-action: none;
+      }
+      #probe { position: fixed; visibility: hidden; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+      #app { position: fixed; inset: 0; }
+      .scr { position: absolute; background: #000; display: none; }
+      .scr.pixel { image-rendering: pixelated; }
+      .scr.pip { outline: 1px solid rgba(255,255,255,.35); border-radius: 4px; }
+      #pad { position: absolute; inset: 0; pointer-events: none; }
+      .btn {
+        position: absolute; display: grid; place-items: center; color: #e8e8ee; font-weight: 700;
+        background: rgba(40,42,52,.62); border: 1.5px solid rgba(255,255,255,.28); border-radius: 50%;
+        line-height: 1; text-align: center; transition: transform .04s, background .04s;
+      }
+      .btn small { display: block; font-size: .5em; font-weight: 600; opacity: .8; margin-top: .25em; }
+      .btn.pill { border-radius: 10px; font-size: 13px; }
+      .btn.on { background: rgba(255,150,60,.85); color: #fff; transform: scale(.94); }
+      .btn.a { background: rgba(200,70,50,.55); }
+      .btn.b { background: rgba(230,170,40,.5); }
+      .btn.act.on { background: rgba(79,134,217,.9); }
+      .btn.ff.lit { background: rgba(79,180,120,.8); }
+      #stick { position: absolute; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.25); background: rgba(40,42,52,.35); }
+      #knob { position: absolute; border-radius: 50%; background: rgba(230,230,240,.55); border: 1.5px solid rgba(255,255,255,.5); }
+      #hud {
+        position: absolute; display: none; z-index: 5; pointer-events: none;
+        background: rgba(0,0,0,.6); color: #9f9; font: 11px/1.3 ui-monospace, Menlo, monospace; padding: 2px 7px; border-radius: 8px;
+      }
+      #toast {
+        position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%);
+        background: rgba(20,20,28,.9); color: #fff; padding: 8px 14px; border-radius: 12px; font-size: 14px;
+        z-index: 50; display: none; pointer-events: none; max-width: 86vw; text-align: center;
+      }
+      .overlay {
+        position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+        background: rgba(0,0,0,.82); padding: calc(env(safe-area-inset-top, 0px) + 10px) calc(env(safe-area-inset-right, 0px) + 10px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 10px);
+        touch-action: pan-y;
+      }
+      .overlay[hidden] { display: none; }
+      .card {
+        width: min(460px, 100%); max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        background: #16171f; border: 1px solid #2c2e3a; border-radius: 16px; padding: 18px; -webkit-user-select: text; user-select: text;
+      }
+      #home .card { text-align: center; }
+      h1 { font-size: 22px; margin: 6px 0 4px; }
+      h2 { font-size: 15px; margin: 18px 0 8px; color: #ffb36b; }
+      p, li { font-size: 14px; line-height: 1.55; color: #c9cad3; }
+      .muted { color: #8b8d99; font-size: 12.5px; }
+      button.ui {
+        font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: #2b2e3c; border: 1px solid #3c4052;
+        border-radius: 12px; padding: 11px 14px; margin: 4px 0; width: 100%;
+      }
+      button.ui.main { background: #e07a2c; border-color: #f0954a; font-size: 17px; padding: 14px; }
+      button.ui.sm { width: auto; padding: 8px 12px; font-size: 14px; }
+      button.ui:disabled { opacity: .45; }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .row > * { flex: 1; }
+      .seg { display: flex; gap: 6px; }
+      .seg button { flex: 1; font: inherit; font-size: 13.5px; padding: 9px 4px; border-radius: 10px; border: 1px solid #3c4052; background: #23252f; color: #ccc; }
+      .seg button.sel { background: #e07a2c; border-color: #f0954a; color: #fff; font-weight: 700; }
+      label.line { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: #ddd; margin: 10px 0; }
+      input[type=range] { flex: 1; }
+      input[type=checkbox] { width: 22px; height: 22px; accent-color: #e07a2c; }
+      input.txt, select.txt, textarea.txt {
+        font: inherit; font-size: 16px; background: #0f1016; color: #fff; border: 1px solid #3c4052; border-radius: 10px; padding: 9px 10px; width: 100%;
+      }
+      textarea.txt { font-family: ui-monospace, Menlo, monospace; font-size: 14px; min-height: 90px; }
+      .bar { height: 8px; background: #2b2e3c; border-radius: 4px; overflow: hidden; margin: 10px 0 4px; }
+      .bar > div { height: 100%; width: 0; background: #e07a2c; transition: width .15s; }
+      .res { font-family: ui-monospace, Menlo, monospace; font-size: 13px; display: flex; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #23252f; }
+      .res span { flex: 1; }
+      .res button { font: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; border: 1px solid #3c4052; background: #2b2e3c; color: #fff; }
+      .res button.on { background: #3d8f5a; }
+      #err { color: #ff8a80; font-size: 14px; white-space: pre-wrap; }
+      a { color: #8fb6ff; }
+      /* computer edition */
+      #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+      body.desk .phone-only { display: none !important; }
+      body:not(.desk) .desk-only { display: none !important; }
+      body.desk { background: radial-gradient(ellipse at center, #15161d 0%, #07070a 75%); }
+      body.desk #app { background: transparent; }
+      body.desk.idle, body.desk.idle * { cursor: none !important; }
+      #keyguide {
+        position: absolute; display: none; z-index: 4; color: #b9bac6; font-size: 13px; line-height: 1.75;
+        background: rgba(18,19,26,.72); border: 1px solid #2a2c38; border-radius: 12px; padding: 10px 12px; pointer-events: none;
+      }
+      #keyguide .kg { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; }
+      #keyguide b { color: #ffcf9a; font-weight: 700; white-space: nowrap; }
+      #keyguide .t { color: #ffb36b; font-weight: 700; margin-bottom: 4px; }
+      .keys { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 14px; }
+      .keys button { font: inherit; font-size: 13.5px; min-width: 92px; padding: 7px 10px; border-radius: 9px; border: 1px solid #3c4052; background: #23252f; color: #fff; }
+      .keys button.wait { background: #e07a2c; border-color: #f0954a; }
+      #dropHint { display: none; }
+      .card.wide { width: min(760px, 100%); }
+      #kcTable { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 6px 12px; align-items: center; }
+      #kcTable .kl { font-size: 14px; color: #ddd; }
+      .kslots { display: flex; gap: 6px; flex-wrap: wrap; }
+      button.slot { position: relative; font: inherit; font-size: 13.5px; min-width: 104px; padding: 8px 26px 8px 10px; border-radius: 9px; border: 1px solid #3c4052; background: #23252f; color: #fff; text-align: left; }
+      button.slot.add { color: #8b8d99; border-style: dashed; padding-right: 10px; }
+      button.slot.wait { background: #e07a2c; border-color: #f0954a; padding-right: 10px; }
+      button.slot .x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 6px; color: #aaa; }
+      button.slot .x:hover { background: #3c4052; color: #fff; }
+      .combo { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 8px 0; border-bottom: 1px solid #23252f; }
+      .combo .eq { color: #8b8d99; font-size: 13px; margin: 0 4px; }
+      .chip { font: inherit; font-size: 12.5px; padding: 6px 9px; border-radius: 8px; border: 1px solid #3c4052; background: #1d1f28; color: #bbb; display: inline-block; }
+      button.chip.sel { background: #e07a2c; border-color: #f0954a; color: #fff; font-weight: 700; }
+      button.chip.del { margin-left: auto; color: #ff9b8f; }
+      #kcTest { display: flex; flex-wrap: wrap; gap: 5px; }
+      #kcTest .chip.lit { background: #e07a2c; border-color: #f0954a; color: #fff; font-weight: 700; }
+      #deskGear {
+        position: absolute; right: 14px; top: 12px; z-index: 6; display: none; width: 40px; height: 40px; border-radius: 12px;
+        border: 1px solid rgba(255,255,255,.2); background: rgba(30,31,40,.7); color: #ddd; font-size: 20px; cursor: pointer; transition: opacity .3s;
+      }
+      #deskGear:hover { background: rgba(224,122,44,.85); color: #fff; }
+      body.idle #deskGear { opacity: 0; }
+      body.desk #dropHint { display: block; }
+      body.dragging #home .card { outline: 3px dashed #e07a2c; outline-offset: 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="probe"></div>
+    <div id="app">
+      <canvas id="gl"></canvas>
+      <canvas id="scr0" class="scr" width="256" height="192"></canvas>
+      <canvas id="scr1" class="scr" width="256" height="192"></canvas>
+      <div id="pad"></div>
+      <div id="hud"></div>
+      <div id="keyguide"></div>
+      <button id="deskGear" title="설정 (Esc / F1)">⚙︎</button>
+    </div>
+    <div id="toast"></div>
+    <div id="home" class="overlay">
+      <div class="card">
+        <img src="icon-180.png" alt="" width="72" height="72" style="border-radius:16px" />
+        <h1>별의 커비<br />울트라 슈퍼 디럭스</h1>
+        <p id="romInfo" class="muted">게임 파일을 확인하는 중…</p>
+        <button id="btnStart" class="ui main" hidden>▶ 게임 시작</button>
+        <button id="btnImport" class="ui">게임 파일 가져오기 (.zip / .nds)</button>
+        <button id="homeKeys" class="ui desk-only">⌨ 키 설정</button>
+        <input id="romFile" type="file" hidden />
+        <div id="prog" hidden><div class="bar"><div id="progBar"></div></div><p id="progText" class="muted"></p></div>
+        <p id="err"></p>
+        <p id="iosHint" class="muted" hidden>
+          세이브를 오래 안전하게 남기려면 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후 홈 화면 아이콘으로 실행하세요.
+          (Safari 탭에서는 오래 안 쓰면 기기가 저장 공간을 지울 수 있어요.)
+        </p>
+        <p id="dropHint" class="muted">컴퓨터에서는 zip 파일을 이 창에 끌어다 놓아도 돼요.</p>
+        <p class="muted">게임 파일은 이 기기 안에만 저장되고 인터넷에 올라가지 않아요.<br />소리가 안 나면 화면을 한 번 터치해 주세요.</p>
+      </div>
+    </div>
+
+    <div id="menu" class="overlay" hidden>
+      <div class="card">
+        <div class="row"><h1 style="flex:3">설정</h1><button class="ui sm" id="menuClose" style="flex:0">닫기</button></div>
+        <h2>화면 모드</h2>
+        <div class="seg" data-key="mode"><button data-v="auto">자동</button><button data-v="phone">휴대폰</button><button data-v="desk">컴퓨터</button></div>
+        <p class="muted">자동: 아이폰·아이패드는 휴대폰 화면, 노트북·컴퓨터는 컴퓨터 화면으로 열려요.</p>
+        <div class="desk-only">
+          <h2>화질 (컴퓨터)</h2>
+          <div class="seg" data-key="deskFilter"><button data-v="hq">고화질 다듬기</button><button data-v="sharp">선명하게</button><button data-v="pixel">도트 그대로</button><button data-v="smooth">부드럽게</button></div>
+          <p class="muted">고화질 다듬기(추천): 도트를 4배로 키우면서 계단처럼 깨지는 대각선·곡선만 이어 붙여요. 픽셀 그림 느낌은 그대로, 큰 화면에서도 갈라지지 않아요.</p>
+          <h2>화면 배치 (컴퓨터)</h2>
+          <div class="seg" data-key="deskLayout"><button data-v="focus">큰 화면 + 옆 화면</button><button data-v="side">나란히</button><button data-v="stack">위아래</button></div>
+          <p class="muted">큰 화면 + 옆 화면: 와이드 화면에 꼭 맞게 한 화면을 세로 가득 키우고, 남는 오른쪽에 다른 화면과 키 안내를 둬요. 아래 화면은 어디 있든 마우스로 클릭(터치)할 수 있어요.</p>
+          <div class="seg" data-key="bigScreen"><button data-v="0">위 화면 크게</button><button data-v="1">아래 화면 크게</button></div>
+          <h2>키 설정</h2>
+          <p class="muted">기능마다 키를 3개까지, 키 하나로 여러 버튼을 한 번에 누르는 조합 키도 만들 수 있어요.</p>
+          <div class="row"><button class="ui" id="openKeys">⌨ 키 설정 열기</button><button class="ui" id="goFull">전체 화면</button></div>
+        </div>
+        <div class="phone-only">
+        <h2>화질</h2>
+        <div class="seg" data-key="filter">
+          <button data-v="sharp">선명하게 (추천)</button><button data-v="pixel">도트 그대로</button><button data-v="smooth">부드럽게</button>
+        </div>
+        <p class="muted">선명하게: 픽셀은 또렷하게 유지하고 확대할 때 생기는 들쭉날쭉한 줄만 다듬어요.</p>
+        </div>
+        <h2>프레임</h2>
+        <div class="seg" data-key="fps"><button data-v="60">60fps 부드럽게</button><button data-v="30">30fps 배터리 절약</button></div>
+        <h2>버튼</h2>
+        <label class="line phone-only">버튼 크기 <input type="range" id="setSize" min="80" max="135" step="5" /></label>
+        <label class="line phone-only">버튼 진하기 <input type="range" id="setAlpha" min="20" max="100" step="5" /></label>
+        <label class="line">Y(공격) 꾹 누르면 연타 <input type="checkbox" id="setTurbo" /></label>
+        <label class="line">B(점프) 꾹 누르면 연타 <input type="checkbox" id="setTurboB" /></label>
+        <div class="phone-only">
+        <h2>가로 화면</h2>
+        <div class="seg" data-key="bigScreen"><button data-v="0">위 화면 크게</button><button data-v="1">아래 화면 크게</button></div>
+        <p class="muted">가로로 놓으면 한 화면은 크게, 다른 화면은 오른쪽 위 작은 창으로 보여요. 작은 창을 누르면 서로 바뀌어요.</p>
+        </div>
+        <label class="line">FPS 표시 <input type="checkbox" id="setHud" /></label>
+        <h2>세이브</h2>
+        <p class="muted">게임 안에서 저장하면 몇 초 뒤 자동으로 이 기기에 보관돼요. 홈 화면 아이콘을 지우면 세이브도 지워지니 가끔 내보내 두세요.</p>
+        <div class="row"><button class="ui" id="savExport">세이브 내보내기</button><button class="ui" id="savImport">세이브 가져오기</button></div>
+        <input id="savFile" type="file" hidden />
+        <h2>치트</h2>
+        <button class="ui" id="openCheat">✨ 치트 (메모리 검색·고정·코드)</button>
+        <h2>게임 파일</h2>
+        <div class="row"><button class="ui" id="romReimport">다시 가져오기</button><button class="ui" id="romDelete">기기에서 지우기</button></div>
+        <h2>정보</h2>
+        <p class="muted">
+          에뮬레이터: DeSmuME (GPL-2.0) WebAssembly 판 — <a href="https://github.com/44670/desmume-wasm" target="_blank">DeSmuME-wasm</a>,
+          <a href="https://github.com/js-emulators/desmond" target="_blank">desmond</a>. 자세한 내용은 <a href="core/NOTICE.txt" target="_blank">NOTICE</a>.<br />
+          This project is based on <a href="https://github.com/dlunch/wie">wie</a>, created by Inseok Lee.
+        </p>
+      </div>
+    </div>
+
+    <div id="cheat" class="overlay" hidden>
+      <div class="card">
+        <div class="row"><h1 style="flex:3">✨ 치트</h1><button class="ui sm" id="cheatClose" style="flex:0">닫기</button></div>
+        <p id="cheatNA" class="muted" hidden>이 에뮬레이터 버전에서는 메모리 치트를 쓸 수 없어요.</p>
+        <div id="cheatBody">
+          <h2>메모리 검색</h2>
+          <p class="muted">예) 점수·목숨이 3이면 3으로 찾기 → 게임에서 값을 바꾼 뒤 새 값으로 다시 찾기 → 후보가 몇 개 남으면 바꾸기/고정.<br />
+            숫자를 모르면(체력 바 등) "모르는 값으로 시작" 후 늘었음/줄었음/그대로로 좁혀요.</p>
+          <div class="row">
+            <select id="cSize" class="txt" style="flex:1"><option value="4">4바이트 (큰 숫자·점수)</option><option value="2">2바이트 (스탯·체력)</option><option value="1">1바이트 (개수)</option></select>
+          </div>
+          <div class="row"><input id="cVal" class="txt" type="number" inputmode="numeric" placeholder="찾을 값" /><button class="ui" id="cFind">이 값으로 찾기</button></div>
+          <div class="row"><button class="ui sm" id="cUnknown">모르는 값으로 시작</button><button class="ui sm" id="cInc">늘었음</button><button class="ui sm" id="cDec">줄었음</button><button class="ui sm" id="cSame">그대로</button><button class="ui sm" id="cChg">바뀜</button></div>
+          <div class="row"><button class="ui sm" id="cReset">검색 초기화</button></div>
+          <p id="cStatus" class="muted"></p>
+          <div id="cResults"></div>
+          <h2>고정 목록</h2>
+          <div id="cFrozen"><p class="muted">아직 없어요.</p></div>
+          <h2>액션 리플레이 코드</h2>
+          <p class="muted">한 줄에 "0XXXXXXX YYYYYYYY" 형식(0=4바이트, 1=2바이트, 2=1바이트 쓰기)을 지원해요. 켜 두면 매 프레임 적용돼요.</p>
+          <textarea id="cCodes" class="txt" placeholder="0213xxxx 05F5E0FF"></textarea>
+          <label class="line">코드 켜기 <input type="checkbox" id="cCodesOn" /></label>
+          <button class="ui" id="cCodesSave">코드 저장</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="keycfg" class="overlay" hidden>
+      <div class="card wide">
+        <div class="row"><h1 style="flex:3">⌨ 키 설정</h1><button class="ui sm" id="kcClose" style="flex:0">닫기</button></div>
+        <p class="muted">칸을 누르고 쓰고 싶은 키를 누르면 바로 저장돼요. 한 기능에 키를 3개까지 넣을 수 있고, 다른 곳에 쓰던 키를 넣으면 그쪽에서 자동으로 옮겨 와요. 칸 오른쪽 ×는 지우기, 키를 기다릴 때 Esc는 취소예요.</p>
+        <h2>빠른 설정</h2>
+        <div class="seg" id="kcPresets"></div>
+        <h2>기능별 키</h2>
+        <div id="kcTable"></div>
+        <h2>조합 키 (키 하나 = 여러 버튼 동시에)</h2>
+        <p class="muted">예: 키 하나에 L + A를 묶으면 스킬처럼 두 버튼을 한 번에 눌러요. 누르고 있는 동안 계속 눌린 상태예요.</p>
+        <div id="kcCombos"></div>
+        <button class="ui" id="kcAddCombo">+ 조합 키 추가</button>
+        <h2>눌러서 확인</h2>
+        <p id="kcTestKeys" class="muted"></p>
+        <div id="kcTest"></div>
+        <div class="row" style="margin-top:12px"><button class="ui" id="kcReset">모두 기본값으로</button></div>
+      </div>
+    </div>
+
+    <script src="rom-import.js"></script>
+    <script>
+    (function () {
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const KEY = { right: 0, left: 1, down: 2, up: 3, select: 4, start: 5, b: 6, a: 7, y: 8, x: 9, l: 10, r: 11 };
+      const FRAME_MS = 1000 / 59.8261;
+      const RAM_SIZE = 0x400000;
+
+      // ---------- settings (namespaced so other games on this site are untouched) ----------
+      const SKEY = "kirbyds.settings.v1";
+      const settings = Object.assign(
+        { filter: "sharp", fps: "60", size: 100, alpha: 70, turbo: false, turboB: false, bigScreen: "0", hud: false,
+          mode: "auto", deskFilter: "hq", deskLayout: "focus", binds: null },
+        (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })()
+      );
+      function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} }
+
+      let toastTimer = 0;
+      function toast(msg, ms) {
+        const t = $("toast");
+        t.textContent = msg; t.style.display = "block";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { t.style.display = "none"; }, ms || 1600);
+      }
+
+      // ---------- IndexedDB ----------
+      let dbp = null;
+      function db() {
+        if (!dbp) dbp = new Promise((res, rej) => {
+          const r = indexedDB.open("kirby-ds", 1);
+          r.onupgradeneeded = () => r.result.createObjectStore("kv");
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => rej(r.error);
+        });
+        return dbp;
+      }
+      async function idb(mode, fn) {
+        const d = await db();
+        return new Promise((res, rej) => {
+          const tx = d.transaction("kv", mode);
+          const req = fn(tx.objectStore("kv"));
+          tx.oncomplete = () => res(req && req.result);
+          tx.onerror = () => rej(tx.error);
+          tx.onabort = () => rej(tx.error);
+        });
+      }
+      const idbGet = (k) => idb("readonly", (s) => s.get(k));
+      const idbPut = (k, v) => idb("readwrite", (s) => s.put(v, k));
+      const idbDel = (k) => idb("readwrite", (s) => s.delete(k));
+
+      // ---------- home screen ----------
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const standalone = navigator.standalone || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+      if (isIOS && !standalone) $("iosHint").hidden = false;
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+      let romMeta = null;
+      let sessionRom = null; // used when the device refused to store the file
+      async function refreshHome() {
+        try { romMeta = await idbGet("romMeta"); } catch (e) { romMeta = null; }
+        if (sessionRom) romMeta = sessionRom.meta;
+        if (romMeta) {
+          $("romInfo").textContent = `준비된 게임: ${romMeta.title} (${romMeta.code}) · ${(romMeta.size / 1048576).toFixed(0)}MB`;
+          $("btnStart").hidden = false;
+          $("btnImport").textContent = "다른 게임 파일로 바꾸기";
+        } else {
+          $("romInfo").textContent = "처음 한 번만 게임 파일을 가져오면 돼요. 받은 zip 파일을 그대로 골라도 돼요.";
+          $("btnStart").hidden = true;
+          $("btnImport").textContent = "게임 파일 가져오기 (.zip / .nds)";
+        }
+      }
+      function showProgress(p, text) {
+        $("prog").hidden = false;
+        $("progBar").style.width = Math.round(p * 100) + "%";
+        $("progText").textContent = text;
+      }
+      $("btnImport").onclick = () => { $("err").textContent = ""; $("romFile").value = ""; $("romFile").click(); };
+      $("romFile").onchange = () => { const f = $("romFile").files[0]; if (f) importChosen(f); };
+      async function importChosen(f) {
+        $("btnStart").disabled = $("btnImport").disabled = true;
+        try {
+          showProgress(0, "파일 확인 중…");
+          const r = await KirbyImport.importGame(f, (p) => showProgress(p * 0.9, `압축 푸는 중… ${Math.round(p * 100)}%`));
+          const meta = { name: r.name, size: r.blob.size, title: r.header.title, code: r.header.code, gameId: r.header.gameId };
+          showProgress(0.95, "기기에 저장하는 중… (처음 한 번만)");
+          try {
+            await idbPut("rom", r.blob);
+            await idbPut("romMeta", meta);
+            sessionRom = null;
+          } catch (e) {
+            sessionRom = { blob: r.blob, meta };
+            toast("기기 저장 공간이 부족해 이번 실행에서만 쓸게요.", 3000);
+          }
+          showProgress(1, "완료!");
+          await refreshHome();
+        } catch (e) {
+          $("err").textContent = (e && e.message) || String(e);
+        } finally {
+          $("btnStart").disabled = $("btnImport").disabled = false;
+          setTimeout(() => { $("prog").hidden = true; }, 800);
+        }
+      }
+
+      // ---------- emulator core ----------
+      let M = null;
+      let gameId = "";
+      let running = false, started = false;
+      let FB = [null, null], audioView = null, ramPtr = 0;
+      function loadCore() {
+        return new Promise((resolve, reject) => {
+          window.wasmReady = () => setTimeout(() => resolve(window.Module), 0);
+          window.Module = {
+            locateFile: (p) => (p.endsWith(".wasm") ? "core/desmume.wasm" : "core/" + p),
+            print: (s) => console.log("[ds]", s),
+            printErr: (s) => console.warn("[ds]", s),
+            onAbort: (what) => reject(new Error("에뮬레이터가 멈췄어요: " + what)),
+          };
+          const s = document.createElement("script");
+          s.src = "core/desmume.js";
+          s.onerror = () => reject(new Error("에뮬레이터 파일을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."));
+          document.body.appendChild(s);
+        });
+      }
+
+      $("btnStart").onclick = async () => {
+        $("err").textContent = "";
+        $("btnStart").disabled = $("btnImport").disabled = true;
+        initAudio();
+        try {
+          showProgress(0.05, "에뮬레이터 준비 중…");
+          M = await loadCore();
+          M._setSampleRate(47860);
+          const rom = sessionRom ? sessionRom.blob : await idbGet("rom");
+          if (!rom) throw new Error("저장된 게임 파일이 없어요. 다시 가져와 주세요.");
+          const header = await KirbyImport.readHeader(rom);
+          gameId = header.gameId;
+          const size = rom.size;
+          const ptr = M._prepareRomBuffer(size);
+          const CH = 8 * 1024 * 1024;
+          for (let off = 0; off < size; off += CH) {
+            const part = new Uint8Array(await rom.slice(off, Math.min(size, off + CH)).arrayBuffer());
+            M.HEAPU8.set(part, ptr + off);
+            showProgress(0.1 + 0.85 * (off + part.length) / size, `게임 불러오는 중… ${Math.round(((off + part.length) / size) * 100)}%`);
+          }
+          const sav = await idbGet("sav:" + gameId);
+          if (sav && sav.length) M.HEAPU8.set(sav, M._savGetPointer(sav.length));
+          M._savUpdateChangeFlag();
+          const ret = M._loadROM(size);
+          if (ret < 0) throw new Error("게임을 실행하지 못했어요 (코드 " + ret + ").");
+          const fb = M._getSymbol(4);
+          for (let i = 0; i < 2; i++) {
+            FB[i] = new ImageData(new Uint8ClampedArray(M.HEAPU8.buffer, fb + 256 * 192 * 4 * i, 256 * 192 * 4), 256, 192);
+          }
+          audioView = new Int16Array(M.HEAPU8.buffer, M._getSymbol(6), 16384 * 2);
+          ramPtr = M._getSymbol(7) || 0;
+          if (ramOk()) ram = new DataView(M.HEAPU8.buffer, ramPtr, RAM_SIZE);
+          loadCheats();
+          $("home").hidden = true;
+          $("prog").hidden = true;
+          started = running = true;
+          layout();
+          setInterval(checkSave, 1000);
+          if (isDesk()) toast("설정·키 설정: 오른쪽 위 ⚙︎ 또는 Esc / F1", 3500);
+        } catch (e) {
+          console.error(e);
+          let msg = (e && e.message) || String(e);
+          if (/memory|Memory|RangeError/.test(msg)) msg += "\n\n메모리가 부족해요. 다른 앱을 모두 닫고 다시 열어 주세요.";
+          $("err").textContent = msg;
+          $("btnStart").disabled = $("btnImport").disabled = false;
+        }
+      };
+
+      // ---------- save data ----------
+      let prevSaveFlag = 0;
+      async function flushSave() {
+        const size = M._savGetSize();
+        if (size <= 0) return;
+        const p = M._savGetPointer(0);
+        const copy = M.HEAPU8.slice(p, p + size);
+        try { await idbPut("sav:" + gameId, copy); toast("💾 자동 저장됨"); }
+        catch (e) { toast("저장 공간이 부족해 세이브를 못 남겼어요. 설정에서 내보내기 해 주세요.", 3500); }
+      }
+      function checkSave() {
+        if (!started) return;
+        const f = M._savUpdateChangeFlag();
+        if (f === 0 && prevSaveFlag === 1) flushSave();
+        prevSaveFlag = f;
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (!started) return;
+        if (document.hidden) {
+          if (prevSaveFlag || M._savUpdateChangeFlag()) { prevSaveFlag = 0; flushSave(); }
+          running = false;
+          if (audioCtx) audioCtx.suspend().catch(() => {});
+        } else if ($("menu").hidden && $("cheat").hidden) {
+          resume();
+        }
+      });
+
+      // ---------- audio ----------
+      let audioCtx = null, audioNode = null;
+      function initAudio() {
+        try {
+          if (navigator.audioSession) navigator.audioSession.type = "playback"; // play even with the silent switch on
+        } catch (e) {}
+        try {
+          if (audioCtx) { if (audioCtx.state !== "running") audioCtx.resume(); return; }
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive", sampleRate: 48000 });
+          if (audioCtx.audioWorklet) {
+            audioCtx.audioWorklet.addModule("core/audio-worklet.js").then(() => {
+              audioNode = new AudioWorkletNode(audioCtx, "ds-audio", { outputChannelCount: [2] });
+              audioNode.connect(audioCtx.destination);
+            }).catch((e) => console.warn("audio", e));
+          }
+          audioCtx.resume();
+        } catch (e) { console.warn(e); }
+      }
+      function resume() {
+        if (!started) return;
+        running = true;
+        lastT = performance.now(); acc = 0;
+        if (audioNode) audioNode.port.postMessage("flush");
+        if (audioCtx) audioCtx.resume().catch(() => {});
+      }
+
+      // ---------- rendering ----------
+      const scr = [$("scr0"), $("scr1")];
+      const ctx = scr.map((c) => c.getContext("2d", { alpha: false }));
+      const src = [0, 1].map(() => { const c = document.createElement("canvas"); c.width = 256; c.height = 192; return c; });
+      const srcCtx = src.map((c) => c.getContext("2d", { alpha: false }));
+      let upscale = 1;
+      function setupCanvases(cssScale) {
+        const dpr = window.devicePixelRatio || 1;
+        upscale = settings.filter === "sharp" ? Math.max(1, Math.min(5, Math.ceil(cssScale * dpr))) : 1;
+        for (let i = 0; i < 2; i++) {
+          const w = 256 * upscale, h = 192 * upscale;
+          if (scr[i].width !== w) { scr[i].width = w; scr[i].height = h; }
+          ctx[i].imageSmoothingEnabled = false;
+          scr[i].classList.toggle("pixel", settings.filter === "pixel");
+        }
+      }
+      function draw() {
+        if (isDesk() && glr) { glDraw(); return; }
+        for (let i = 0; i < 2; i++) {
+          if (upscale === 1) ctx[i].putImageData(FB[i], 0, 0);
+          else { srcCtx[i].putImageData(FB[i], 0, 0); ctx[i].drawImage(src[i], 0, 0, 256 * upscale, 192 * upscale); }
+        }
+      }
+
+      // ---------- main loop ----------
+      let lastT = performance.now(), acc = 0, speed = 1, frameNo = 0;
+      let fpsCount = 0, fpsT = performance.now(), fpsShown = 0;
+      function frameKeys() {
+        let k = touchKeys | kbKeys | padKeys;
+        // auto-repeat: release for 3 of every 6 frames while held
+        const off = (frameNo % 6) >= 3;
+        if (settings.turbo && (k & (1 << KEY.y)) && off) k &= ~(1 << KEY.y);
+        if (settings.turboB && (k & (1 << KEY.b)) && off) k &= ~(1 << KEY.b);
+        return k;
+      }
+      function tick(now) {
+        requestAnimationFrame(tick);
+        if (!running) { lastT = now; return; }
+        pollGamepad();
+        let dt = now - lastT; lastT = now;
+        if (dt > 120) dt = FRAME_MS;
+        acc += dt * speed;
+        const minBatch = settings.fps === "30" ? 2 : 1;
+        let n = Math.floor(acc / FRAME_MS);
+        if (n < minBatch) return;
+        const maxN = 3 * speed + 1;
+        if (n > maxN) n = maxN;
+        acc -= n * FRAME_MS;
+        if (acc > FRAME_MS * 3) acc = 0;
+        for (let i = 0; i < n; i++) {
+          applyCheats();
+          M._runFrame(i === n - 1 ? 1 : 0, frameKeys(), stylus.down ? 1 : 0, stylus.x, stylus.y);
+          frameNo++;
+        }
+        const got = M._fillAudioBuffer(4096);
+        if (audioNode && got > 0 && speed === 1) audioNode.port.postMessage(audioView.slice(0, got * 2));
+        draw();
+        fpsCount += n;
+        if (settings.hud && now - fpsT >= 1000) {
+          fpsShown = Math.round((fpsCount * 1000) / (now - fpsT));
+          fpsT = now; fpsCount = 0;
+          $("hud").textContent = `${fpsShown}fps${speed > 1 ? " ⏩x" + speed : ""}`;
+        }
+      }
+      requestAnimationFrame(tick);
+
+      // ---------- layout & controls ----------
+      const pad = $("pad");
+      let ctrls = [];        // {id, el, kind:'circle'|'rect', x,y,r | x,y,w,h, key?, act?}
+      let stickHome = null, stickZone = null, stick = null;
+      let rects = { s0: null, s1: null, pip: -1 }; // css rects for the screens; pip = index of small screen
+      let swap = false; // landscape: bottom screen is the big one
+      function insets() {
+        const cs = getComputedStyle($("probe"));
+        return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+      }
+      function place(el, x, y, w, h) {
+        el.style.left = x + "px"; el.style.top = y + "px"; el.style.width = w + "px"; el.style.height = h + "px";
+      }
+      function addBtn(id, html, cls, geo, extra) {
+        const el = document.createElement("div");
+        el.className = "btn " + (cls || "");
+        el.innerHTML = html;
+        pad.appendChild(el);
+        const c = Object.assign({ id, el }, geo, extra || {});
+        if (c.kind === "circle") { place(el, c.x - c.r, c.y - c.r, c.r * 2, c.r * 2); el.style.fontSize = Math.round(c.r * 0.72) + "px"; }
+        else place(el, c.x, c.y, c.w, c.h);
+        ctrls.push(c);
+        return c;
+      }
+      function layout() {
+        document.body.classList.toggle("desk", isDesk());
+        if (isDesk()) { layoutDesk(); return; }
+        pad.style.display = ""; $("gl").style.display = "none"; $("keyguide").style.display = "none"; $("deskGear").style.display = "none";
+        const W = innerWidth, H = innerHeight, S = insets();
+        const k = settings.size / 100;
+        const land = W > H;
+        pad.innerHTML = ""; ctrls = [];
+        pad.style.opacity = settings.alpha / 100;
+        let big, small = null;
+        if (!land) {
+          const availW = W - S.l - S.r;
+          const sc = Math.max(0.6, Math.min(availW / 256, (H - S.t - S.b - 200 * Math.min(k, 1.1)) / 384));
+          const sw = 256 * sc, sh = 192 * sc, x0 = S.l + (availW - sw) / 2, y0 = S.t + 2;
+          rects.s0 = { x: x0, y: y0, w: sw, h: sh };
+          rects.s1 = { x: x0, y: y0 + sh, w: sw, h: sh };
+          rects.pip = -1;
+          setupCanvases(sc);
+          const cy0 = y0 + 2 * sh + 6, cy1 = H - S.b - 4, ch = cy1 - cy0;
+          const R = Math.min(ch * 0.32, W * 0.17, 70) * k;
+          const br = Math.min((ch - 40) / 5.6, W * 0.075, 32) * k, d = br * 1.72;
+          const mid = cy0 + 36 + (ch - 36 - (2 * d + br * 2.12)) / 2 + d + br;
+          stickHome = { x: S.l + 16 + R + 8, y: mid, R };
+          stickZone = { x: 0, y: cy0 + 36, w: W * 0.42, h: H - cy0 - 36 };
+          diamond(W - S.r - 10 - d - br * 1.12, mid, br, d);
+          const pw = Math.min(76, W * 0.19);
+          addBtn("l", "L", "pill", { kind: "rect", x: S.l + 8, y: cy0 + 2, w: pw, h: 30 }, { key: KEY.l });
+          addBtn("r", "R", "pill", { kind: "rect", x: W - S.r - 8 - pw, y: cy0 + 2, w: pw, h: 30 }, { key: KEY.r });
+          addBtn("menu", "⚙︎", "pill act", { kind: "rect", x: W / 2 - 48, y: cy0 + 2, w: 44, h: 30 }, { act: "menu" });
+          addBtn("ff", "⏩", "pill ff act", { kind: "rect", x: W / 2 + 4, y: cy0 + 2, w: 44, h: 30 }, { act: "ff" });
+          addBtn("select", "SELECT", "pill", { kind: "rect", x: W / 2 - 30, y: cy1 - 62, w: 60, h: 26 }, { key: KEY.select });
+          addBtn("start", "START", "pill", { kind: "rect", x: W / 2 - 30, y: cy1 - 30, w: 60, h: 26 }, { key: KEY.start });
+          $("hud").style.left = (x0 + 4) + "px"; $("hud").style.top = (y0 + 4) + "px";
+        } else {
+          const ci = { l: S.l * 0.45, r: S.r * 0.45 }; // controls may use part of the side insets
+          const availH = H - S.t - S.b;
+          const side = Math.max(S.l, S.r) + 118 * Math.min(k, 1.15);
+          let mw = Math.min((availH - 4) * 4 / 3, W - 2 * side), mh = mw * 0.75;
+          const x0 = (W - mw) / 2, y0 = S.t + (availH - mh) / 2;
+          big = { x: x0, y: y0, w: mw, h: mh };
+          const rz0 = x0 + mw, rzw = W - ci.r - rz0, lzw = x0 - ci.l;
+          const pw = Math.min(rzw - 14, 170), ph = pw * 0.75;
+          small = { x: rz0 + (rzw - pw) / 2, y: S.t + 46, w: pw, h: ph };
+          if (swap) { rects.s1 = big; rects.s0 = small; rects.pip = 0; } else { rects.s0 = big; rects.s1 = small; rects.pip = 1; }
+          setupCanvases(mh / 192);
+          const lcx = ci.l + lzw / 2;
+          const R = Math.min(lzw * 0.36, 60) * k;
+          stickHome = { x: lcx, y: H - S.b - R - 18, R };
+          stickZone = { x: 0, y: S.t + 150, w: x0, h: H };
+          const br = Math.min(rzw * 0.15, 30) * k, d = br * 1.72;
+          diamond(rz0 + rzw / 2, H - S.b - d - br * 1.12 - 12, br, d);
+          const lw = Math.min(lzw - 20, 92);
+          addBtn("l", "L", "pill", { kind: "rect", x: lcx - lw / 2, y: S.t + 8, w: lw, h: 30 }, { key: KEY.l });
+          addBtn("r", "R", "pill", { kind: "rect", x: rz0 + (rzw - lw) / 2, y: S.t + 8, w: lw, h: 30 }, { key: KEY.r });
+          addBtn("select", "SELECT", "pill", { kind: "rect", x: lcx - 32, y: S.t + 48, w: 64, h: 26 }, { key: KEY.select });
+          addBtn("start", "START", "pill", { kind: "rect", x: lcx - 32, y: S.t + 80, w: 64, h: 26 }, { key: KEY.start });
+          addBtn("menu", "⚙︎", "pill act", { kind: "rect", x: lcx - 46, y: S.t + 114, w: 44, h: 30 }, { act: "menu" });
+          addBtn("ff", "⏩", "pill ff act", { kind: "rect", x: lcx + 2, y: S.t + 114, w: 44, h: 30 }, { act: "ff" });
+          $("hud").style.left = (x0 + 4) + "px"; $("hud").style.top = (y0 + 4) + "px";
+        }
+        for (let i = 0; i < 2; i++) {
+          const r = i === 0 ? rects.s0 : rects.s1;
+          place(scr[i], r.x, r.y, r.w, r.h);
+          scr[i].style.display = started ? "block" : "none";
+          scr[i].classList.toggle("pip", rects.pip === i);
+        }
+        // stick visuals
+        const st = document.createElement("div"); st.id = "stick";
+        const kn = document.createElement("div"); kn.id = "knob";
+        pad.appendChild(st); pad.appendChild(kn);
+        drawStick(stickHome.x, stickHome.y, stickHome.x, stickHome.y);
+        $("hud").style.display = settings.hud && started ? "block" : "none";
+        markFF();
+        if (started) draw();
+      }
+      function diamond(cx, cy, br, d) {
+        const big = br * 1.12;
+        addBtn("a", "A", "", { kind: "circle", x: cx + d, y: cy, r: br }, { key: KEY.a });
+        addBtn("b", "B<small>점프</small>", "b", { kind: "circle", x: cx, y: cy + d, r: big }, { key: KEY.b });
+        addBtn("x", "X<small>능력 버리기</small>", "", { kind: "circle", x: cx, y: cy - d, r: br }, { key: KEY.x });
+        addBtn("y", "Y<small>빨아들이기</small>", "a", { kind: "circle", x: cx - d, y: cy, r: big }, { key: KEY.y });
+      }
+      function drawStick(cx, cy, kx, ky) {
+        const st = $("stick"), kn = $("knob");
+        if (!st) return;
+        const R = stickHome.R, kr = R * 0.45;
+        place(st, cx - R, cy - R, R * 2, R * 2);
+        place(kn, kx - kr, ky - kr, kr * 2, kr * 2);
+      }
+      function markFF() {
+        const f = ctrls.find((c) => c.id === "ff");
+        if (f) { f.el.classList.toggle("lit", speed > 1); f.el.textContent = speed > 1 ? "⏩" + speed : "⏩"; }
+      }
+      addEventListener("resize", () => setTimeout(layout, 60));
+      addEventListener("orientationchange", () => setTimeout(layout, 250));
+
+      // ---------- touch input ----------
+      let touchKeys = 0, kbKeys = 0, padKeys = 0;
+      const stylus = { down: false, x: 0, y: 0 };
+      const active = new Map(); // touch id -> {kind, ...}
+      const inRect = (x, y, r, m) => r && x >= r.x - (m || 0) && x < r.x + r.w + (m || 0) && y >= r.y - (m || 0) && y < r.y + r.h + (m || 0);
+      function hitCtrl(x, y) {
+        let best = null, bd = 1e9;
+        for (const c of ctrls) {
+          if (c.kind === "circle") {
+            const d = Math.hypot(x - c.x, y - c.y);
+            if (d <= c.r * 1.3 && d / c.r < bd) { bd = d / c.r; best = c; }
+          } else if (inRect(x, y, c, 8)) { if (bd > 0.5) { bd = 0.5; best = c; } }
+        }
+        return best;
+      }
+      function touchScreenRect() {
+        // The bottom (touch) screen accepts stylus input unless it is the small picture-in-picture.
+        if (isDesk()) return rects.s1;
+        return rects.pip === 1 ? null : rects.s1;
+      }
+      function onTouch(e) {
+        if (!started || !$("menu").hidden || !$("cheat").hidden) return;
+        e.preventDefault();
+        if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+        const type = e.type;
+        for (const t of e.changedTouches) {
+          const x = t.clientX, y = t.clientY;
+          if (type === "touchstart") {
+            const c = hitCtrl(x, y);
+            if (c && c.act) {
+              active.set(t.identifier, { kind: "act", c });
+              c.el.classList.add("on");
+              if (c.act === "menu") openMenu();
+              else if (c.act === "ff") { speed = speed >= 3 ? 1 : speed + 1; markFF(); toast(speed > 1 ? `빨리 감기 x${speed}` : "보통 속도"); if (speed === 1 && audioNode) audioNode.port.postMessage("flush"); }
+              continue;
+            }
+            if (c) { active.set(t.identifier, { kind: "btn" }); continue; }
+            if (rects.pip >= 0 && inRect(x, y, rects.pip === 0 ? rects.s0 : rects.s1, 6)) {
+              swap = !swap; layout(); active.set(t.identifier, { kind: "none" }); continue;
+            }
+            const ts = touchScreenRect();
+            if (inRect(x, y, ts)) { active.set(t.identifier, { kind: "screen" }); continue; }
+            if (inRect(x, y, stickZone)) {
+              const R = stickHome.R;
+              const near = Math.hypot(x - stickHome.x, y - stickHome.y) <= R * 1.4;
+              const cx = near ? stickHome.x : Math.max(R + 4, Math.min(stickZone.x + stickZone.w - R, x));
+              const cy = near ? stickHome.y : Math.max(stickZone.y + R, Math.min(innerHeight - R - 4, y));
+              active.set(t.identifier, { kind: "stick", cx, cy });
+              continue;
+            }
+            active.set(t.identifier, { kind: "btn" });
+          } else if (type === "touchend" || type === "touchcancel") {
+            const a = active.get(t.identifier);
+            if (a && a.kind === "act") a.c.el.classList.remove("on");
+            active.delete(t.identifier);
+          }
+        }
+        // rebuild state from all live touches
+        let keys = 0, sDown = false, sx = 0, sy = 0, stickT = null;
+        const live = new Map();
+        for (const t of e.touches) live.set(t.identifier, t);
+        for (const [id, a] of active) {
+          const t = live.get(id);
+          if (!t) { active.delete(id); continue; }
+          const x = t.clientX, y = t.clientY;
+          if (a.kind === "btn") { const c = hitCtrl(x, y); if (c && c.key !== undefined) keys |= 1 << c.key; }
+          else if (a.kind === "screen") {
+            const r = touchScreenRect();
+            if (r) { sDown = true; sx = Math.max(0, Math.min(255, ((x - r.x) / r.w) * 256)); sy = Math.max(0, Math.min(191, ((y - r.y) / r.h) * 192)); }
+          } else if (a.kind === "stick") stickT = { a, x, y };
+        }
+        if (stickT) {
+          const { a, x, y } = stickT, R = stickHome.R;
+          let dx = x - a.cx, dy = y - a.cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > R * 0.28) {
+            const ang = Math.atan2(dy, dx);
+            const sector = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8; // 0=right,1=down-right,2=down,...
+            const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]][sector];
+            if (dirs[0] > 0) keys |= 1 << KEY.right;
+            if (dirs[0] < 0) keys |= 1 << KEY.left;
+            if (dirs[1] > 0) keys |= 1 << KEY.down;
+            if (dirs[1] < 0) keys |= 1 << KEY.up;
+          }
+          if (dist > R) { dx = (dx / dist) * R; dy = (dy / dist) * R; }
+          drawStick(a.cx, a.cy, a.cx + dx, a.cy + dy);
+        } else drawStick(stickHome.x, stickHome.y, stickHome.x, stickHome.y);
+        touchKeys = keys;
+        stylus.down = sDown; stylus.x = sx | 0; stylus.y = sy | 0;
+        for (const c of ctrls) if (c.key !== undefined) c.el.classList.toggle("on", !!(keys & (1 << c.key)));
+      }
+      ["touchstart", "touchmove", "touchend", "touchcancel"].forEach((ev) => $("app").addEventListener(ev, onTouch, { passive: false }));
+
+      // mouse = stylus on the touch screen (desktop testing)
+      $("app").addEventListener("mousedown", (e) => mouse(e, true));
+      addEventListener("mousemove", (e) => { if (e.buttons) mouse(e, true); });
+      addEventListener("mouseup", (e) => mouse(e, false));
+      function mouse(e, down) {
+        if (!started) return;
+        initAudio();
+        const r = touchScreenRect();
+        if (down && rects.pip >= 0 && e.type === "mousedown" && inRect(e.clientX, e.clientY, rects.pip === 0 ? rects.s0 : rects.s1)) { swap = !swap; layout(); return; }
+        if (!r || !down || !inRect(e.clientX, e.clientY, r)) { stylus.down = false; return; }
+        stylus.down = true;
+        stylus.x = Math.max(0, Math.min(255, ((e.clientX - r.x) / r.w) * 256)) | 0;
+        stylus.y = Math.max(0, Math.min(191, ((e.clientY - r.y) / r.h) * 192)) | 0;
+      }
+
+      // keyboard: arrows, X=Y(attack), Z=B(jump), S=X, A=A, Q=L, W=R, Enter=Start, Shift=Select, Esc=menu
+      const KB = { ArrowRight: KEY.right, ArrowLeft: KEY.left, ArrowDown: KEY.down, ArrowUp: KEY.up, ShiftLeft: KEY.select, ShiftRight: KEY.select, Enter: KEY.start, KeyZ: KEY.b, KeyX: KEY.y, KeyA: KEY.a, KeyS: KEY.x, KeyQ: KEY.l, KeyW: KEY.r };
+      function onKey(e) {
+        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || !$("keycfg").hidden) return;
+        const overlay = !$("menu").hidden || !$("cheat").hidden;
+        if (e.code === "Escape" && e.type === "keydown") { if (overlay) closeMenu(); else if (started) openMenu(); return; }
+        if (!started || overlay) return;
+        if (isDesk()) { deskKey(e); return; }
+        const k = KB[e.code];
+        if (k === undefined) return;
+        e.preventDefault();
+        if (e.type === "keydown") kbKeys |= 1 << k; else kbKeys &= ~(1 << k);
+      }
+      addEventListener("keydown", onKey); addEventListener("keyup", onKey);
+      addEventListener("blur", () => { kbKeys = 0; if (isDesk()) releaseAll(); });
+
+      // gamepads (standard mapping)
+      const GP = { 1: KEY.a, 0: KEY.b, 3: KEY.x, 2: KEY.y, 4: KEY.l, 5: KEY.r, 8: KEY.select, 9: KEY.start, 12: KEY.up, 13: KEY.down, 14: KEY.left, 15: KEY.right };
+      function pollGamepad() {
+        if (!navigator.getGamepads) return;
+        let k = 0;
+        for (const g of navigator.getGamepads()) {
+          if (!g) continue;
+          for (const i in GP) if (g.buttons[i] && g.buttons[i].pressed) k |= 1 << GP[i];
+          if (g.axes[0] < -0.5) k |= 1 << KEY.left;
+          if (g.axes[0] > 0.5) k |= 1 << KEY.right;
+          if (g.axes[1] < -0.5) k |= 1 << KEY.up;
+          if (g.axes[1] > 0.5) k |= 1 << KEY.down;
+        }
+        padKeys = k;
+      }
+
+      // ---------- menu ----------
+      function openMenu() {
+        running = false;
+        touchKeys = 0; kbKeys = 0; active.clear();
+        if (isDesk()) releaseAll();
+        syncMenu();
+        $("menu").hidden = false;
+      }
+      function closeMenu() {
+        $("menu").hidden = true; $("cheat").hidden = true; $("keycfg").hidden = true; cap = null;
+        layout();
+        resume();
+      }
+      function syncMenu() {
+        document.querySelectorAll(".seg").forEach((seg) => {
+          seg.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", String(settings[seg.dataset.key]) === b.dataset.v));
+        });
+        $("setSize").value = settings.size; $("setAlpha").value = settings.alpha;
+        $("setTurbo").checked = settings.turbo; $("setTurboB").checked = settings.turboB; $("setHud").checked = settings.hud;
+        document.body.classList.toggle("desk", isDesk());
+      }
+      document.querySelectorAll(".seg").forEach((seg) => {
+        seg.addEventListener("click", (e) => {
+          const b = e.target.closest("button"); if (!b) return;
+          settings[seg.dataset.key] = b.dataset.v;
+          if (seg.dataset.key === "bigScreen") swap = b.dataset.v === "1";
+          if (seg.dataset.key === "mode") applyMode();
+          saveSettings(); syncMenu();
+        });
+      });
+      $("setSize").oninput = () => { settings.size = +$("setSize").value; saveSettings(); };
+      $("setAlpha").oninput = () => { settings.alpha = +$("setAlpha").value; saveSettings(); };
+      $("setTurbo").onchange = () => { settings.turbo = $("setTurbo").checked; saveSettings(); };
+      $("setTurboB").onchange = () => { settings.turboB = $("setTurboB").checked; saveSettings(); };
+      $("setHud").onchange = () => { settings.hud = $("setHud").checked; saveSettings(); };
+      $("menuClose").onclick = closeMenu;
+      swap = settings.bigScreen === "1";
+
+      $("savExport").onclick = async () => {
+        const data = started && M._savGetSize() > 0 ? M.HEAPU8.slice(M._savGetPointer(0), M._savGetPointer(0) + M._savGetSize()) : await idbGet("sav:" + gameId);
+        if (!data || !data.length) { toast("아직 세이브가 없어요."); return; }
+        const blob = new Blob([data], { type: "application/octet-stream" });
+        const name = "kirby-ultra-super-deluxe-" + new Date().toISOString().slice(0, 10) + ".sav";
+        const file = new File([blob], name, { type: "application/octet-stream" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === "AbortError") return; }
+        }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
+      $("savImport").onclick = () => { $("savFile").value = ""; $("savFile").click(); };
+      $("savFile").onchange = async () => {
+        const f = $("savFile").files[0]; if (!f) return;
+        if (f.size > 8 * 1024 * 1024) { toast("세이브 파일이 아닌 것 같아요."); return; }
+        if (!confirm("지금 세이브를 이 파일로 바꿀까요? 게임이 처음부터 다시 켜져요.")) return;
+        await idbPut("sav:" + (gameId || (romMeta && romMeta.gameId)), new Uint8Array(await f.arrayBuffer()));
+        location.reload();
+      };
+      $("romReimport").onclick = () => { location.hash = "import"; location.reload(); };
+      $("romDelete").onclick = async () => {
+        if (!confirm("기기에 저장된 게임 파일을 지울까요? (세이브는 남아 있어요)")) return;
+        await idbDel("rom"); await idbDel("romMeta");
+        location.reload();
+      };
+
+      // ---------- cheats ----------
+      let ram = null; // DataView over guest main RAM (0x02000000..0x023FFFFF)
+      let cheat = { frozen: [], codes: "", codesOn: false };
+      let parsedCodes = [];
+      const CKEY = () => "kirbyds.cheats." + gameId.trim();
+      function ramOk() {
+        // getSymbol(7) is the core's pointer to DS main RAM (4MB at 0x02000000); 0 when unsupported.
+        return ramPtr > 0 && ramPtr + RAM_SIZE <= M.HEAPU8.length;
+      }
+      function loadCheats() {
+        try { Object.assign(cheat, JSON.parse(localStorage.getItem(CKEY()) || "{}")); } catch (e) {}
+        parseCodes();
+      }
+      function saveCheats() { try { localStorage.setItem(CKEY(), JSON.stringify(cheat)); } catch (e) {} }
+      function parseCodes() {
+        parsedCodes = [];
+        for (const line of (cheat.codes || "").split(/\n/)) {
+          const m = line.trim().match(/^([0-9a-fA-F]{8})\s+([0-9a-fA-F]{8})/);
+          if (!m) continue;
+          const a = parseInt(m[1], 16) >>> 0, v = parseInt(m[2], 16) >>> 0;
+          const type = a >>> 28, addr = (a & 0x0fffffff) >>> 0;
+          if (type > 2) continue;
+          parsedCodes.push({ size: type === 0 ? 4 : type === 1 ? 2 : 1, addr: addr | 0x02000000, value: v });
+        }
+      }
+      function ramWrite(addr, size, v) {
+        const o = addr & (RAM_SIZE - 1);
+        if (size === 4) ram.setUint32(o & ~3, v >>> 0, true);
+        else if (size === 2) ram.setUint16(o & ~1, v & 0xffff, true);
+        else ram.setUint8(o, v & 0xff);
+      }
+      function ramRead(o, size) {
+        return size === 4 ? ram.getUint32(o, true) : size === 2 ? ram.getUint16(o, true) : ram.getUint8(o);
+      }
+      function applyCheats() {
+        if (!ram) return;
+        for (const f of cheat.frozen) if (f.on) ramWrite(f.addr, f.size, f.value);
+        if (cheat.codesOn) for (const c of parsedCodes) ramWrite(c.addr, c.size, c.value);
+      }
+      // search state
+      let cand = null, snap = null, candAll = false;
+      $("openCheat").onclick = () => {
+        $("menu").hidden = true;
+        const ok = started && ramOk();
+        if (ok && !ram) ram = new DataView(M.HEAPU8.buffer, ramPtr, RAM_SIZE);
+        $("cheatNA").hidden = ok || !started;
+        $("cheatNA").textContent = started ? "이 에뮬레이터 버전에서는 메모리 치트를 쓸 수 없어요." : "게임을 시작한 뒤에 쓸 수 있어요.";
+        $("cheatBody").hidden = !ok;
+        $("cCodes").value = cheat.codes || ""; $("cCodesOn").checked = !!cheat.codesOn;
+        renderFrozen(); renderResults();
+        $("cheat").hidden = false;
+      };
+      $("cheatClose").onclick = closeMenu;
+      const cSize = () => +$("cSize").value;
+      function takeSnap() { snap = new Uint8Array(M.HEAPU8.buffer, ramPtr, RAM_SIZE).slice(); }
+      function snapRead(o, size) {
+        return size === 4 ? (snap[o] | (snap[o + 1] << 8) | (snap[o + 2] << 16) | (snap[o + 3] << 24)) >>> 0 : size === 2 ? snap[o] | (snap[o + 1] << 8) : snap[o];
+      }
+      function filter(pred) {
+        const size = cSize();
+        const out = [];
+        if (candAll) {
+          for (let o = 0; o + size <= RAM_SIZE; o += size) if (pred(o, size)) out.push(o);
+        } else for (const o of cand) if (pred(o, size)) out.push(o);
+        cand = Uint32Array.from(out); candAll = false;
+        takeSnap();
+        renderResults();
+      }
+      $("cFind").onclick = () => {
+        const v = Number($("cVal").value);
+        if (!Number.isFinite(v) || $("cVal").value === "") { toast("찾을 값을 넣어 주세요."); return; }
+        const size = cSize(), mask = size === 4 ? 0xffffffff : size === 2 ? 0xffff : 0xff, want = (v >>> 0) & mask;
+        if (!cand) candAll = true;
+        filter((o) => ramRead(o, size) === want);
+      };
+      $("cUnknown").onclick = () => { cand = null; candAll = true; takeSnap(); $("cStatus").textContent = "현재 값들을 기억했어요. 게임에서 값을 바꾼 뒤 늘었음/줄었음을 눌러 주세요."; $("cResults").innerHTML = ""; };
+      const needStart = () => { if (!snap) { toast("먼저 값으로 찾거나 '모르는 값으로 시작'을 눌러 주세요."); return true; } return false; };
+      $("cInc").onclick = () => { if (!needStart()) filter((o, s) => ramRead(o, s) > snapRead(o, s)); };
+      $("cDec").onclick = () => { if (!needStart()) filter((o, s) => ramRead(o, s) < snapRead(o, s)); };
+      $("cSame").onclick = () => { if (!needStart()) filter((o, s) => ramRead(o, s) === snapRead(o, s)); };
+      $("cChg").onclick = () => { if (!needStart()) filter((o, s) => ramRead(o, s) !== snapRead(o, s)); };
+      $("cReset").onclick = () => { cand = null; snap = null; candAll = false; renderResults(); };
+      const hex = (o) => "0x0" + ((o | 0x02000000) >>> 0).toString(16).toUpperCase();
+      function renderResults() {
+        const box = $("cResults");
+        box.innerHTML = "";
+        if (!cand) { $("cStatus").textContent = snap ? "모르는 값 검색 진행 중" : ""; return; }
+        $("cStatus").textContent = `후보 ${cand.length.toLocaleString()}개` + (cand.length > 40 ? " — 값을 바꿔 가며 더 좁혀 주세요." : "");
+        if (!ram) return;
+        const size = cSize();
+        for (const o of cand.slice(0, 40)) {
+          const row = document.createElement("div"); row.className = "res";
+          row.innerHTML = `<span>${hex(o)} = ${ramRead(o, size)}</span>`;
+          const set = document.createElement("button"); set.textContent = "바꾸기";
+          set.onclick = () => {
+            const v = prompt("새 값", String(ramRead(o, size)));
+            if (v === null || v === "" || !Number.isFinite(Number(v))) return;
+            ramWrite(o | 0x02000000, size, Number(v) >>> 0); renderResults();
+          };
+          const fz = document.createElement("button"); fz.textContent = "고정";
+          fz.onclick = () => {
+            const v = prompt("이 값으로 계속 고정할게요", String(ramRead(o, size)));
+            if (v === null || v === "" || !Number.isFinite(Number(v))) return;
+            const name = prompt("이름 (예: 목숨, 체력)", "값") || "값";
+            cheat.frozen.push({ name, addr: (o | 0x02000000) >>> 0, size, value: Number(v) >>> 0, on: true });
+            saveCheats(); renderFrozen(); toast("고정했어요.");
+          };
+          row.appendChild(set); row.appendChild(fz); box.appendChild(row);
+        }
+      }
+      function renderFrozen() {
+        const box = $("cFrozen");
+        box.innerHTML = "";
+        if (!cheat.frozen.length) { box.innerHTML = '<p class="muted">아직 없어요.</p>'; return; }
+        cheat.frozen.forEach((f, i) => {
+          const row = document.createElement("div"); row.className = "res";
+          row.innerHTML = `<span>${f.name} · ${hex(f.addr & (RAM_SIZE - 1))} = ${f.value}</span>`;
+          const tg = document.createElement("button"); tg.textContent = f.on ? "켜짐" : "꺼짐"; tg.className = f.on ? "on" : "";
+          tg.onclick = () => { f.on = !f.on; saveCheats(); renderFrozen(); };
+          const ed = document.createElement("button"); ed.textContent = "값";
+          ed.onclick = () => { const v = prompt("고정할 값", String(f.value)); if (v !== null && v !== "" && Number.isFinite(Number(v))) { f.value = Number(v) >>> 0; saveCheats(); renderFrozen(); } };
+          const del = document.createElement("button"); del.textContent = "삭제";
+          del.onclick = () => { cheat.frozen.splice(i, 1); saveCheats(); renderFrozen(); };
+          row.appendChild(tg); row.appendChild(ed); row.appendChild(del); box.appendChild(row);
+        });
+      }
+      $("cCodesSave").onclick = () => {
+        cheat.codes = $("cCodes").value; cheat.codesOn = $("cCodesOn").checked;
+        parseCodes(); saveCheats();
+        toast(`코드 ${parsedCodes.length}줄 저장${cheat.codesOn ? " · 켜짐" : ""}`);
+      };
+      $("cCodesOn").onchange = () => { cheat.codesOn = $("cCodesOn").checked; saveCheats(); };
+
+      // ================= computer edition =================
+      // Only used when isDesk() is true; the phone layout above never runs these paths.
+      const autoDesk = !isIOS && matchMedia("(hover: hover) and (pointer: fine)").matches;
+      function isDesk() { return settings.mode === "desk" || (settings.mode === "auto" && autoDesk); }
+      function applyMode() {
+        document.body.classList.toggle("desk", isDesk());
+        syncMenu();
+      }
+
+      // ---- key settings (computer): up to 3 keys per function, combo keys, presets ----
+      const ACTIONS = [
+        ["up", "↑ 위"], ["down", "↓ 아래"], ["left", "← 왼쪽"], ["right", "→ 오른쪽"],
+        ["y", "Y (빨아들이기·공격)"], ["b", "B (점프)"], ["a", "A"], ["x", "X (능력 버리기)"], ["l", "L"], ["r", "R"],
+        ["start", "START"], ["select", "SELECT"],
+        ["ff", "빨리 감기 (누르는 동안)"], ["swap", "큰 화면 바꾸기"], ["layout", "배치 바꾸기"], ["full", "전체 화면"], ["menu", "설정 열기"],
+      ];
+      const ACT_LABEL = Object.fromEntries(ACTIONS);
+      const DS_BTNS = ["up", "down", "left", "right", "a", "b", "x", "y", "l", "r", "start", "select"];
+      const DS_SHORT = { up: "↑", down: "↓", left: "←", right: "→", a: "A", b: "B", x: "X", y: "Y", l: "L", r: "R", start: "START", select: "SELECT" };
+      const MAX_SLOTS = 3;
+      const PRESETS = {
+        ds: { label: "기본 (방향키 + Z 점프·X 공격)", binds: {
+          up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"],
+          a: ["KeyA"], b: ["KeyZ"], x: ["KeyS"], y: ["KeyX"], l: ["KeyQ"], r: ["KeyW"],
+          start: ["Enter"], select: ["ShiftRight"], ff: ["Space"], swap: ["Tab"], layout: ["KeyV"], full: ["KeyF"], menu: ["Escape", "F1"] } },
+        pc: { label: "스페이스 점프 · Ctrl 공격", binds: {
+          up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"],
+          a: ["KeyA"], b: ["Space"], x: ["KeyS"], y: ["ControlLeft"], l: ["KeyQ"], r: ["KeyE"],
+          start: ["Enter"], select: ["ShiftLeft"], ff: ["Backquote"], swap: ["Tab"], layout: ["KeyV"], full: ["KeyF"], menu: ["Escape", "F1"] } },
+        wasd: { label: "WASD 이동 + J 공격·K 점프", binds: {
+          up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"],
+          a: ["KeyI"], b: ["KeyK"], x: ["KeyU"], y: ["KeyJ"], l: ["KeyQ"], r: ["KeyE"],
+          start: ["Enter"], select: ["ShiftRight"], ff: ["Space"], swap: ["Tab"], layout: ["KeyV"], full: ["KeyF"], menu: ["Escape", "F1"] } },
+      };
+      const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
+      const clone = (o) => JSON.parse(JSON.stringify(o));
+      function getBinds() {
+        const out = clone(PRESETS.ds.binds);
+        if (settings.binds2) { for (const k in out) if (Array.isArray(settings.binds2[k])) out[k] = settings.binds2[k].slice(0, MAX_SLOTS); }
+        else if (settings.binds) { for (const k in settings.binds) if (out[k]) out[k] = settings.binds[k] ? [settings.binds[k]] : []; } // older one-key format
+        return out;
+      }
+      function getCombos() { return Array.isArray(settings.combos) ? settings.combos : []; }
+      let codeMap = new Map(); // code -> { mask, acts: [] }
+      function rebuildKeys() {
+        codeMap = new Map();
+        const b = getBinds();
+        const ent = (c) => { if (!codeMap.has(c)) codeMap.set(c, { mask: 0, acts: [] }); return codeMap.get(c); };
+        for (const act in b) for (const c of b[act]) {
+          if (!c) continue;
+          const e = ent(c);
+          if (KEY[act] !== undefined) e.mask |= 1 << KEY[act]; else e.acts.push(act);
+        }
+        for (const cb of getCombos()) if (cb.code) { const e = ent(cb.code); for (const k of cb.keys) e.mask |= 1 << KEY[k]; }
+        updateKeyGuide();
+      }
+      function saveBinds(b, combos) {
+        settings.binds2 = b; settings.binds = null;
+        if (combos) settings.combos = combos;
+        saveSettings(); rebuildKeys();
+      }
+      function keyName(code) {
+        if (!code) return "없음";
+        const m = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: "Space", Enter: "Enter", Tab: "Tab",
+          ShiftLeft: "왼쪽 Shift", ShiftRight: "오른쪽 Shift", ControlLeft: "왼쪽 Ctrl", ControlRight: "오른쪽 Ctrl",
+          AltLeft: isMac ? "왼쪽 Option" : "왼쪽 Alt", AltRight: isMac ? "오른쪽 Option" : "오른쪽 Alt",
+          MetaLeft: isMac ? "왼쪽 ⌘" : "왼쪽 Win", MetaRight: isMac ? "오른쪽 ⌘" : "오른쪽 Win", Backspace: "Backspace", Escape: "Esc",
+          Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'",
+          Comma: ",", Period: ".", Slash: "/", Backslash: "\\", CapsLock: "Caps Lock", Delete: "Delete", Insert: "Insert",
+          Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ContextMenu: "메뉴 키", IntlBackslash: "₩", Lang1: "한/영", Lang2: "한자" };
+        if (m[code]) return m[code];
+        if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+        if (/^Digit\d$/.test(code)) return code.slice(5);
+        if (/^Numpad/.test(code)) return "숫자패드 " + code.slice(6).replace("Enter", "Enter").replace("Add", "+").replace("Subtract", "-").replace("Multiply", "*").replace("Divide", "/").replace("Decimal", ".");
+        return code;
+      }
+      // who currently owns a key (for moving it)
+      function ownerOf(code, b, combos) {
+        for (const act in b) if (b[act].includes(code)) return ACT_LABEL[act];
+        const i = combos.findIndex((c) => c.code === code);
+        return i >= 0 ? "조합 키 " + (i + 1) : null;
+      }
+      function takeKey(code, b, combos) {
+        for (const act in b) b[act] = b[act].filter((c) => c !== code);
+        for (const c of combos) if (c.code === code) c.code = "";
+      }
+
+      // live state of held keys
+      const pressed = new Set();
+      function maskOf(set) { let m = 0; for (const c of set) { const e = codeMap.get(c); if (e) m |= e.mask; } return m; }
+      function hasAct(set, act) { for (const c of set) { const e = codeMap.get(c); if (e && e.acts.includes(act)) return true; } return false; }
+      function releaseAll() { pressed.clear(); kbKeys = 0; if (speed > 1 && isDesk()) speed = 1; }
+      function deskKey(e) {
+        const ent = codeMap.get(e.code);
+        if (!ent) return;
+        e.preventDefault();
+        const down = e.type === "keydown";
+        if (down) pressed.add(e.code); else pressed.delete(e.code);
+        kbKeys = maskOf(pressed);
+        const was = speed; speed = hasAct(pressed, "ff") ? 3 : 1;
+        if (was > 1 && speed === 1 && audioNode) audioNode.port.postMessage("flush");
+        if (!down || e.repeat) return;
+        for (const act of ent.acts) {
+          if (act === "swap") { swap = !swap; settings.bigScreen = swap ? "1" : "0"; saveSettings(); layout(); }
+          else if (act === "layout") {
+            const i = (LAYOUTS.findIndex((x) => x[0] === settings.deskLayout) + 1) % LAYOUTS.length;
+            settings.deskLayout = LAYOUTS[i][0]; saveSettings(); layout(); toast("화면 배치: " + LAYOUTS[i][1]);
+          } else if (act === "full") toggleFull();
+          else if (act === "menu") openMenu();
+        }
+      }
+
+      // ---- key settings window ----
+      let cap = null;            // { act, slot } or { combo: index }
+      let swallowUp = null;      // keyup of the key just assigned
+      let testPressed = new Set();
+      function openKeys() {
+        running = false; touchKeys = 0; releaseAll(); testPressed.clear();
+        $("menu").hidden = true; $("cheat").hidden = true;
+        cap = null; renderKeycfg();
+        $("keycfg").hidden = false;
+      }
+      function startCap(target, btn) {
+        cap = target; if (btn) btn.blur(); // so Space/Enter cannot "click" the button again
+        renderKeycfg();
+      }
+      function renderKeycfg() {
+        const b = getBinds(), combos = getCombos();
+        const tbl = $("kcTable"); tbl.innerHTML = "";
+        for (const [act, label] of ACTIONS) {
+          const l = document.createElement("div"); l.className = "kl"; l.textContent = label; tbl.appendChild(l);
+          const cell = document.createElement("div"); cell.className = "kslots";
+          const codes = b[act] || [];
+          const n = Math.min(MAX_SLOTS, codes.length + 1);
+          for (let i = 0; i < n; i++) {
+            const btn = document.createElement("button");
+            const waiting = cap && cap.act === act && cap.slot === i;
+            if (waiting) { btn.className = "slot wait"; btn.textContent = "키를 누르세요… (Esc 취소)"; }
+            else if (codes[i]) {
+              btn.className = "slot"; btn.textContent = keyName(codes[i]);
+              const x = document.createElement("span"); x.className = "x"; x.textContent = "×"; x.title = "지우기";
+              x.onclick = (ev) => {
+                ev.stopPropagation();
+                if (act === "menu" && codes.length === 1) { toast("설정 열기 키는 하나는 남겨 두세요."); return; }
+                const nb = getBinds(); nb[act].splice(i, 1); saveBinds(nb); renderKeycfg();
+              };
+              btn.appendChild(x);
+            } else { btn.className = "slot add"; btn.textContent = "+ 키 추가"; }
+            btn.onclick = () => startCap({ act, slot: i }, btn);
+            cell.appendChild(btn);
+          }
+          tbl.appendChild(cell);
+        }
+        // combos
+        const box = $("kcCombos"); box.innerHTML = "";
+        if (!combos.length) box.innerHTML = '<p class="muted">아직 없어요. 아래 버튼으로 추가해 보세요.</p>';
+        combos.forEach((cb, idx) => {
+          const row = document.createElement("div"); row.className = "combo";
+          const kb = document.createElement("button");
+          const waiting = cap && cap.combo === idx;
+          kb.className = "slot" + (waiting ? " wait" : cb.code ? "" : " add");
+          kb.textContent = waiting ? "키를 누르세요…" : cb.code ? keyName(cb.code) : "키 정하기";
+          kb.onclick = () => startCap({ combo: idx }, kb);
+          row.appendChild(kb);
+          const eq = document.createElement("span"); eq.className = "eq"; eq.textContent = "→ 동시에:"; row.appendChild(eq);
+          for (const k of DS_BTNS) {
+            const chip = document.createElement("button");
+            chip.className = "chip" + (cb.keys.includes(k) ? " sel" : "");
+            chip.textContent = DS_SHORT[k];
+            chip.onclick = () => {
+              const cs = clone(getCombos()); const c = cs[idx];
+              c.keys = c.keys.includes(k) ? c.keys.filter((v) => v !== k) : c.keys.concat(k);
+              saveBinds(getBinds(), cs); renderKeycfg();
+            };
+            row.appendChild(chip);
+          }
+          const del = document.createElement("button"); del.className = "chip del"; del.textContent = "삭제";
+          del.onclick = () => { const cs = clone(getCombos()); cs.splice(idx, 1); saveBinds(getBinds(), cs); cap = null; renderKeycfg(); };
+          row.appendChild(del);
+          box.appendChild(row);
+        });
+        renderTest();
+      }
+      function renderTest() {
+        const m = maskOf(testPressed);
+        const box = $("kcTest"); box.innerHTML = "";
+        for (const k of DS_BTNS) {
+          const s = document.createElement("span"); s.className = "chip" + (m & (1 << KEY[k]) ? " lit" : ""); s.textContent = DS_SHORT[k]; box.appendChild(s);
+        }
+        for (const [act, label] of [["ff", "빨리 감기"], ["swap", "화면 바꾸기"], ["layout", "배치"], ["full", "전체 화면"]]) {
+          const s = document.createElement("span"); s.className = "chip" + (hasAct(testPressed, act) ? " lit" : ""); s.textContent = label; box.appendChild(s);
+        }
+        const names = [...testPressed].map(keyName).join(" + ");
+        $("kcTestKeys").textContent = names ? "누르는 중: " + names : "키보드를 눌러 보세요. 눌린 버튼이 주황색으로 켜져요.";
+      }
+      // capture + test listeners run before the game's own key handling
+      addEventListener("keydown", (e) => {
+        if ($("keycfg").hidden) return;
+        if (cap) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (e.code === "Escape") { cap = null; renderKeycfg(); return; }
+          const b = getBinds(), combos = clone(getCombos());
+          const owner = ownerOf(e.code, b, combos);
+          takeKey(e.code, b, combos);
+          let mine;
+          if (cap.combo !== undefined) { combos[cap.combo].code = e.code; mine = "조합 키 " + (cap.combo + 1); }
+          else { const list = b[cap.act]; if (cap.slot < list.length) list[cap.slot] = e.code; else list.push(e.code); mine = ACT_LABEL[cap.act]; }
+          if (!b.menu.length) b.menu = ["Escape"];
+          saveBinds(b, combos);
+          if (owner && owner !== mine) toast(`'${keyName(e.code)}' 키를 ${owner}에서 ${mine}(으)로 옮겼어요.`, 2600);
+          if (isMac && /^Control/.test(e.code)) toast("맥에서는 Ctrl+방향키가 화면 전환 단축키라 같이 누르면 게임 대신 맥이 반응할 수 있어요.", 4000);
+          if (/^Meta/.test(e.code)) toast("⌘/Win 키는 다른 키와 함께 누르면 컴퓨터 단축키가 먼저 반응할 수 있어요.", 3500);
+          swallowUp = e.code; cap = null; renderKeycfg();
+          return;
+        }
+        if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(); return; }
+        if (codeMap.has(e.code)) e.preventDefault();
+        testPressed.add(e.code); renderTest();
+      }, true);
+      addEventListener("keyup", (e) => {
+        if (swallowUp === e.code) { swallowUp = null; e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if ($("keycfg").hidden) return;
+        testPressed.delete(e.code); renderTest();
+      }, true);
+      $("kcPresets").innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button data-p="${k}">${p.label}</button>`).join("");
+      $("kcPresets").onclick = (e) => {
+        const btn = e.target.closest("button"); if (!btn) return;
+        saveBinds(clone(PRESETS[btn.dataset.p].binds));
+        cap = null; renderKeycfg(); toast(PRESETS[btn.dataset.p].label + " 으로 바꿨어요.");
+        btn.blur();
+      };
+      $("kcAddCombo").onclick = (e) => { const cs = clone(getCombos()); cs.push({ code: "", keys: [] }); saveBinds(getBinds(), cs); startCap({ combo: cs.length - 1 }, e.target); };
+      $("kcReset").onclick = () => { if (!confirm("키 설정과 조합 키를 모두 기본값으로 돌릴까요?")) return; settings.binds2 = null; settings.binds = null; settings.combos = []; saveSettings(); rebuildKeys(); cap = null; renderKeycfg(); };
+      $("kcClose").onclick = () => closeMenu();
+      $("openKeys").onclick = openKeys;
+      $("homeKeys").onclick = openKeys;
+      $("deskGear").onclick = () => openMenu();
+
+      function toggleFull() {
+        const d = document;
+        if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+        else { const el = d.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
+      }
+      $("goFull").onclick = toggleFull;
+      const LAYOUTS = [["focus", "큰 화면 + 옆 화면"], ["side", "나란히"], ["stack", "위아래"]];
+      function updateKeyGuide() {
+        const g = $("keyguide"); if (!g) return;
+        const b = getBinds(), n = (a) => (b[a] || []).slice(0, 2).map(keyName).join(" / ") || "—";
+        const rows = [
+          [b.left[0] === "ArrowLeft" && b.right[0] === "ArrowRight" && b.up[0] === "ArrowUp" && b.down[0] === "ArrowDown" ? "← → ↑ ↓" : `${n("left")} ${n("right")} ${n("up")} ${n("down")}`, "이동"],
+          [n("y"), "빨아들이기·공격 (Y)"], [n("b"), "점프 (B)"], [n("x"), "능력 버리기 (X)"], [n("a"), "A"], [n("l"), "L"], [n("r"), "R"],
+          [n("start"), "START"], [n("select"), "SELECT"], [n("ff"), "빨리 감기"], [n("swap"), "화면 바꾸기"], [n("layout"), "배치 바꾸기"],
+          [n("full"), "전체 화면"], [n("menu"), "설정"],
+        ];
+        for (const cb of getCombos()) if (cb.code && cb.keys.length) rows.push([keyName(cb.code), cb.keys.map((k) => DS_SHORT[k]).join("+")]);
+        g.innerHTML = `<div class="t">조작 키</div><div class="kg">` + rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("") +
+          `</div><div style="margin-top:6px;color:#8b8d99">아래 화면은 마우스로 클릭 · 키 바꾸기: 설정 → 키 설정</div>`;
+      }
+      rebuildKeys();
+
+      // ---- wide layouts ----
+      function layoutDesk() {
+        pad.style.display = "none";
+        for (const c of scr) c.style.display = "none";
+        $("deskGear").style.display = started ? "block" : "none";
+        const W = innerWidth, H = innerHeight, m = Math.round(Math.min(W, H) * 0.014) + 6;
+        const lay = settings.deskLayout;
+        let big, small, guide = null;
+        if (lay === "side") {
+          const s = Math.min((W - 3 * m) / 512, (H - 2 * m) / 192);
+          const w = 256 * s, h = 192 * s, x0 = (W - 2 * w - m) / 2, y0 = (H - h) / 2;
+          rects.s0 = { x: x0, y: y0, w, h }; rects.s1 = { x: x0 + w + m, y: y0, w, h };
+        } else if (lay === "stack") {
+          const s = Math.min((W - 2 * m) / 256, (H - 3 * m) / 384);
+          const w = 256 * s, h = 192 * s, x0 = (W - w) / 2, y0 = (H - 2 * h - m) / 2;
+          rects.s0 = { x: x0, y: y0, w, h }; rects.s1 = { x: x0, y: y0 + h + m, w, h };
+        } else {
+          // one 4:3 screen at full height; the rest of a 16:9 / 16:10 width holds the other screen.
+          const minSide = Math.max(230, W * 0.2);
+          let mw = Math.min((H - 2 * m) * 4 / 3, W - 3 * m - minSide), mh = mw * 0.75;
+          let sw = W - 3 * m - mw;
+          sw = Math.min(sw, mh * 4 / 3 * 0.6);
+          const sh = sw * 0.75;
+          const total = mw + m + sw, x0 = (W - total) / 2, y0 = (H - mh) / 2;
+          big = { x: x0, y: y0, w: mw, h: mh };
+          small = { x: x0 + mw + m, y: y0, w: sw, h: sh };
+          if (swap) { rects.s1 = big; rects.s0 = small; } else { rects.s0 = big; rects.s1 = small; }
+          guide = { x: small.x, y: small.y + sh + m, w: sw };
+        }
+        rects.pip = -1;
+        const g = $("keyguide");
+        updateKeyGuide();
+        if (guide && started && H - guide.y > 200) { g.style.display = "block"; g.style.left = guide.x + "px"; g.style.top = guide.y + "px"; g.style.width = guide.w + "px"; }
+        else g.style.display = "none";
+        const main = lay === "focus" ? big : rects.s0;
+        $("hud").style.left = (main.x + 6) + "px"; $("hud").style.top = (main.y + 6) + "px";
+        $("hud").style.display = settings.hud && started ? "block" : "none";
+        if (!glr) glInit();
+        if (glr) {
+          const c = $("gl"), dpr = window.devicePixelRatio || 1;
+          c.style.display = started ? "block" : "none";
+          const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+          if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+        } else {
+          // no WebGL: fall back to the 2D canvases in the same places
+          for (let i = 0; i < 2; i++) { const r = i ? rects.s1 : rects.s0; place(scr[i], r.x, r.y, r.w, r.h); scr[i].style.display = started ? "block" : "none"; }
+          setupCanvases(Math.max(rects.s0.w, rects.s1.w) / 256);
+        }
+        if (started) draw();
+      }
+      addEventListener("fullscreenchange", () => setTimeout(layout, 60));
+
+      // ---- WebGL pixel-art renderer ----
+      // Each screen: upload 256x192 -> Scale2x -> Scale2x (1024x768, smooth diagonals, crisp pixel art)
+      // -> final pass with sharp-bilinear sampling to the on-screen size.
+      let glr = null;
+      function glInit() {
+        const c = $("gl");
+        const gl = c.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
+        if (!gl) return;
+        const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}";
+        const EPX = `precision highp float;uniform sampler2D t;uniform vec2 sz;varying vec2 uv;
+          bool eq(vec3 a,vec3 b){vec3 d=abs(a-b);return max(d.r,max(d.g,d.b))<0.02;}
+          void main(){vec2 q=uv*sz;vec2 sp=floor(q);vec2 sub=q-sp;vec2 d=1.0/sz;vec2 c=(sp+0.5)*d;
+          vec3 P=texture2D(t,c).rgb;vec3 A=texture2D(t,c-vec2(0.0,d.y)).rgb;vec3 B=texture2D(t,c+vec2(d.x,0.0)).rgb;
+          vec3 C=texture2D(t,c-vec2(d.x,0.0)).rgb;vec3 D=texture2D(t,c+vec2(0.0,d.y)).rgb;vec3 o=P;
+          bool L=sub.x<0.5;bool T=sub.y<0.5;
+          if(T&&L){if(eq(C,A)&&!eq(C,D)&&!eq(A,B))o=A;}
+          else if(T){if(eq(A,B)&&!eq(A,C)&&!eq(B,D))o=B;}
+          else if(L){if(eq(D,C)&&!eq(D,B)&&!eq(C,A))o=C;}
+          else{if(eq(B,D)&&!eq(B,A)&&!eq(D,C))o=D;}
+          gl_FragColor=vec4(o,1.0);}`;
+        const OUT = `precision highp float;uniform sampler2D t;uniform vec2 sz;uniform vec2 osz;uniform float sharp;varying vec2 uv;
+          void main(){vec2 st=vec2(uv.x,1.0-uv.y);
+          if(sharp>0.5){vec2 tx=st*sz;vec2 sc=max(floor(osz/sz),vec2(1.0));vec2 fl=floor(tx);vec2 f=tx-fl-0.5;
+          vec2 rr=0.5-0.5/sc;vec2 g=(f-clamp(f,-rr,rr))*sc+0.5;st=(fl+g)/sz;}
+          gl_FragColor=vec4(texture2D(t,st).rgb,1.0);}`;
+        function prog(fs) {
+          const p = gl.createProgram();
+          for (const [type, srcText] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
+            const sh = gl.createShader(type); gl.shaderSource(sh, srcText); gl.compileShader(sh);
+            if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+            gl.attachShader(p, sh);
+          }
+          gl.bindAttribLocation(p, 0, "p"); gl.linkProgram(p);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+          return { p, t: gl.getUniformLocation(p, "t"), sz: gl.getUniformLocation(p, "sz"), osz: gl.getUniformLocation(p, "osz"), sharp: gl.getUniformLocation(p, "sharp") };
+        }
+        function tex(w, h) {
+          const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          return t;
+        }
+        function target(w, h) {
+          const t = tex(w, h), f = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          return { t, f, w, h };
+        }
+        try {
+          const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          glr = { gl, epx: prog(EPX), out: prog(OUT), scr: [0, 1].map(() => ({ src: tex(256, 192), x2: target(512, 384), x4: target(1024, 768), view: null })) };
+        } catch (e) { console.warn("WebGL renderer unavailable", e); glr = null; }
+      }
+      function glFilter(t, linear) {
+        const gl = glr.gl, f = linear ? gl.LINEAR : gl.NEAREST;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+      }
+      function glPass(pr, t, sw, sh) {
+        const gl = glr.gl;
+        gl.useProgram(pr.p);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.uniform1i(pr.t, 0); gl.uniform2f(pr.sz, sw, sh);
+      }
+      function glDraw() {
+        const gl = glr.gl, c = $("gl"), dpr = c.width / innerWidth;
+        const mode = settings.deskFilter;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, c.width, c.height);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        for (let i = 0; i < 2; i++) {
+          const s = glr.scr[i], r = i ? rects.s1 : rects.s0;
+          if (!s.view || s.view.buffer !== M.HEAPU8.buffer) s.view = new Uint8Array(FB[i].data.buffer, FB[i].data.byteOffset, 256 * 192 * 4);
+          gl.bindTexture(gl.TEXTURE_2D, s.src);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 192, gl.RGBA, gl.UNSIGNED_BYTE, s.view);
+          let finalTex = s.src, fw = 256, fh = 192;
+          if (mode === "hq") {
+            glFilter(s.src, false);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, s.x2.f); gl.viewport(0, 0, 512, 384);
+            glPass(glr.epx, s.src, 256, 192); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            glFilter(s.x2.t, false);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, s.x4.f); gl.viewport(0, 0, 1024, 768);
+            glPass(glr.epx, s.x2.t, 512, 384); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            finalTex = s.x4.t; fw = 1024; fh = 768;
+          }
+          glFilter(finalTex, mode !== "pixel");
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          const vx = Math.round(r.x * dpr), vw = Math.round(r.w * dpr), vh = Math.round(r.h * dpr);
+          const vy = c.height - Math.round(r.y * dpr) - vh;
+          gl.viewport(vx, vy, vw, vh);
+          glPass(glr.out, finalTex, fw, fh);
+          gl.uniform2f(glr.out.osz, vw, vh);
+          gl.uniform1f(glr.out.sharp, mode === "smooth" || mode === "pixel" ? 0 : 1);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      }
+
+      // ---- mouse cursor hides while playing; drag & drop import ----
+      let idleT = 0;
+      addEventListener("mousemove", () => {
+        document.body.classList.remove("idle");
+        clearTimeout(idleT);
+        idleT = setTimeout(() => { if (started && isDesk() && $("menu").hidden && $("cheat").hidden) document.body.classList.add("idle"); }, 2500);
+      });
+      addEventListener("dragover", (e) => { if ($("home").hidden) return; e.preventDefault(); document.body.classList.add("dragging"); });
+      addEventListener("dragleave", () => document.body.classList.remove("dragging"));
+      addEventListener("drop", (e) => {
+        document.body.classList.remove("dragging");
+        if ($("home").hidden) return;
+        e.preventDefault();
+        const f = e.dataTransfer && e.dataTransfer.files[0];
+        if (f) importChosen(f);
+      });
+
+      // ---------- boot ----------
+      refreshHome().then(() => {
+        if (location.hash === "#import") { history.replaceState(null, "", location.pathname); $("romInfo").textContent = "새 게임 파일을 골라 주세요."; }
+      });
+      layout();
+    })();
+    </script>
+  </body>
+</html>
