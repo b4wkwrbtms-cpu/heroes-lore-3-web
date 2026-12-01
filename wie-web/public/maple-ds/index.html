@@ -92,15 +92,37 @@
       .res button.on { background: #3d8f5a; }
       #err { color: #ff8a80; font-size: 14px; white-space: pre-wrap; }
       a { color: #8fb6ff; }
+      /* computer edition */
+      #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+      body.desk .phone-only { display: none !important; }
+      body:not(.desk) .desk-only { display: none !important; }
+      body.desk { background: radial-gradient(ellipse at center, #15161d 0%, #07070a 75%); }
+      body.desk #app { background: transparent; }
+      body.desk.idle, body.desk.idle * { cursor: none !important; }
+      #keyguide {
+        position: absolute; display: none; z-index: 4; color: #b9bac6; font-size: 13px; line-height: 1.75;
+        background: rgba(18,19,26,.72); border: 1px solid #2a2c38; border-radius: 12px; padding: 10px 12px; pointer-events: none;
+      }
+      #keyguide .kg { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; }
+      #keyguide b { color: #ffcf9a; font-weight: 700; white-space: nowrap; }
+      #keyguide .t { color: #ffb36b; font-weight: 700; margin-bottom: 4px; }
+      .keys { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 14px; }
+      .keys button { font: inherit; font-size: 13.5px; min-width: 92px; padding: 7px 10px; border-radius: 9px; border: 1px solid #3c4052; background: #23252f; color: #fff; }
+      .keys button.wait { background: #e07a2c; border-color: #f0954a; }
+      #dropHint { display: none; }
+      body.desk #dropHint { display: block; }
+      body.dragging #home .card { outline: 3px dashed #e07a2c; outline-offset: 6px; }
     </style>
   </head>
   <body>
     <div id="probe"></div>
     <div id="app">
+      <canvas id="gl"></canvas>
       <canvas id="scr0" class="scr" width="256" height="192"></canvas>
       <canvas id="scr1" class="scr" width="256" height="192"></canvas>
       <div id="pad"></div>
       <div id="hud"></div>
+      <div id="keyguide"></div>
     </div>
     <div id="toast"></div>
 
@@ -118,6 +140,7 @@
           세이브를 오래 안전하게 남기려면 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후 홈 화면 아이콘으로 실행하세요.
           (Safari 탭에서는 오래 안 쓰면 기기가 저장 공간을 지울 수 있어요.)
         </p>
+        <p id="dropHint" class="muted">컴퓨터에서는 zip 파일을 이 창에 끌어다 놓아도 돼요.</p>
         <p class="muted">게임 파일은 이 기기 안에만 저장되고 인터넷에 올라가지 않아요.<br />소리가 안 나면 화면을 한 번 터치해 주세요.</p>
       </div>
     </div>
@@ -125,21 +148,41 @@
     <div id="menu" class="overlay" hidden>
       <div class="card">
         <div class="row"><h1 style="flex:3">설정</h1><button class="ui sm" id="menuClose" style="flex:0">닫기</button></div>
+        <h2>화면 모드</h2>
+        <div class="seg" data-key="mode"><button data-v="auto">자동</button><button data-v="phone">휴대폰</button><button data-v="desk">컴퓨터</button></div>
+        <p class="muted">자동: 아이폰·아이패드는 휴대폰 화면, 노트북·컴퓨터는 컴퓨터 화면으로 열려요.</p>
+        <div class="desk-only">
+          <h2>화질 (컴퓨터)</h2>
+          <div class="seg" data-key="deskFilter"><button data-v="hq">고화질 다듬기</button><button data-v="sharp">선명하게</button><button data-v="pixel">도트 그대로</button><button data-v="smooth">부드럽게</button></div>
+          <p class="muted">고화질 다듬기(추천): 도트를 4배로 키우면서 계단처럼 깨지는 대각선·곡선만 이어 붙여요. 픽셀 그림 느낌은 그대로, 큰 화면에서도 갈라지지 않아요.</p>
+          <h2>화면 배치 (컴퓨터)</h2>
+          <div class="seg" data-key="deskLayout"><button data-v="focus">큰 화면 + 옆 화면</button><button data-v="side">나란히</button><button data-v="stack">위아래</button></div>
+          <p class="muted">큰 화면 + 옆 화면: 와이드 화면에 꼭 맞게 한 화면을 세로 가득 키우고, 남는 오른쪽에 다른 화면과 키 안내를 둬요. 아래 화면은 어디 있든 마우스로 클릭(터치)할 수 있어요.</p>
+          <div class="seg" data-key="bigScreen"><button data-v="0">위 화면 크게</button><button data-v="1">아래 화면 크게</button></div>
+          <h2>키 설정</h2>
+          <p class="muted">바꿀 항목을 누른 뒤 원하는 키를 누르세요. (Esc는 설정 창 열기·닫기로 고정)</p>
+          <div class="keys" id="keyList"></div>
+          <div class="row" style="margin-top:8px"><button class="ui" id="keysReset">키 기본값으로</button><button class="ui" id="goFull">전체 화면</button></div>
+        </div>
+        <div class="phone-only">
         <h2>화질</h2>
         <div class="seg" data-key="filter">
           <button data-v="sharp">선명하게 (추천)</button><button data-v="pixel">도트 그대로</button><button data-v="smooth">부드럽게</button>
         </div>
         <p class="muted">선명하게: 픽셀은 또렷하게 유지하고 확대할 때 생기는 들쭉날쭉한 줄만 다듬어요.</p>
+        </div>
         <h2>프레임</h2>
         <div class="seg" data-key="fps"><button data-v="60">60fps 부드럽게</button><button data-v="30">30fps 배터리 절약</button></div>
         <h2>버튼</h2>
-        <label class="line">버튼 크기 <input type="range" id="setSize" min="80" max="135" step="5" /></label>
-        <label class="line">버튼 진하기 <input type="range" id="setAlpha" min="20" max="100" step="5" /></label>
+        <label class="line phone-only">버튼 크기 <input type="range" id="setSize" min="80" max="135" step="5" /></label>
+        <label class="line phone-only">버튼 진하기 <input type="range" id="setAlpha" min="20" max="100" step="5" /></label>
         <label class="line">A(공격) 꾹 누르면 연타 <input type="checkbox" id="setTurbo" /></label>
         <label class="line">B(점프) 꾹 누르면 연타 <input type="checkbox" id="setTurboB" /></label>
+        <div class="phone-only">
         <h2>가로 화면</h2>
         <div class="seg" data-key="bigScreen"><button data-v="0">위 화면 크게</button><button data-v="1">아래 화면 크게</button></div>
         <p class="muted">가로로 놓으면 한 화면은 크게, 다른 화면은 오른쪽 위 작은 창으로 보여요. 작은 창을 누르면 서로 바뀌어요.</p>
+        </div>
         <label class="line">FPS 표시 <input type="checkbox" id="setHud" /></label>
         <h2>세이브</h2>
         <p class="muted">게임 안에서 저장하면 몇 초 뒤 자동으로 이 기기에 보관돼요. 홈 화면 아이콘을 지우면 세이브도 지워지니 가끔 내보내 두세요.</p>
@@ -197,7 +240,8 @@
       // ---------- settings (namespaced so other games on this site are untouched) ----------
       const SKEY = "mapleds.settings.v1";
       const settings = Object.assign(
-        { filter: "sharp", fps: "60", size: 100, alpha: 70, turbo: false, turboB: false, bigScreen: "0", hud: false },
+        { filter: "sharp", fps: "60", size: 100, alpha: 70, turbo: false, turboB: false, bigScreen: "0", hud: false,
+          mode: "auto", deskFilter: "hq", deskLayout: "focus", binds: null },
         (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })()
       );
       function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} }
@@ -262,9 +306,8 @@
         $("progText").textContent = text;
       }
       $("btnImport").onclick = () => { $("err").textContent = ""; $("romFile").value = ""; $("romFile").click(); };
-      $("romFile").onchange = async () => {
-        const f = $("romFile").files[0];
-        if (!f) return;
+      $("romFile").onchange = () => { const f = $("romFile").files[0]; if (f) importChosen(f); };
+      async function importChosen(f) {
         $("btnStart").disabled = $("btnImport").disabled = true;
         try {
           showProgress(0, "파일 확인 중…");
@@ -287,7 +330,7 @@
           $("btnStart").disabled = $("btnImport").disabled = false;
           setTimeout(() => { $("prog").hidden = true; }, 800);
         }
-      };
+      }
 
       // ---------- emulator core ----------
       let M = null;
@@ -347,6 +390,7 @@
           started = running = true;
           layout();
           setInterval(checkSave, 1000);
+          if (isDesk()) toast("Esc: 설정 · 키 바꾸기 / F: 전체 화면", 3500);
         } catch (e) {
           console.error(e);
           let msg = (e && e.message) || String(e);
@@ -426,6 +470,7 @@
         }
       }
       function draw() {
+        if (isDesk() && glr) { glDraw(); return; }
         for (let i = 0; i < 2; i++) {
           if (upscale === 1) ctx[i].putImageData(FB[i], 0, 0);
           else { srcCtx[i].putImageData(FB[i], 0, 0); ctx[i].drawImage(src[i], 0, 0, 256 * upscale, 192 * upscale); }
@@ -499,6 +544,9 @@
         return c;
       }
       function layout() {
+        document.body.classList.toggle("desk", isDesk());
+        if (isDesk()) { layoutDesk(); return; }
+        pad.style.display = ""; $("gl").style.display = "none"; $("keyguide").style.display = "none";
         const W = innerWidth, H = innerHeight, S = insets();
         const k = settings.size / 100;
         const land = W > H;
@@ -608,6 +656,7 @@
       }
       function touchScreenRect() {
         // The bottom (touch) screen accepts stylus input unless it is the small picture-in-picture.
+        if (isDesk()) return rects.s1;
         return rects.pip === 1 ? null : rects.s1;
       }
       function onTouch(e) {
@@ -701,14 +750,17 @@
       // keyboard: arrows, X=A, Z=B, S=X, A=Y, Q=L, W=R, Enter=Start, Shift=Select, Esc=menu
       const KB = { ArrowRight: KEY.right, ArrowLeft: KEY.left, ArrowDown: KEY.down, ArrowUp: KEY.up, ShiftLeft: KEY.select, ShiftRight: KEY.select, Enter: KEY.start, KeyZ: KEY.b, KeyX: KEY.a, KeyA: KEY.y, KeyS: KEY.x, KeyQ: KEY.l, KeyW: KEY.r };
       function onKey(e) {
-        if (!started || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-        if (e.code === "Escape" && e.type === "keydown") { $("menu").hidden ? openMenu() : closeMenu(); return; }
+        if (capturing || !started || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+        if (e.code === "Escape" && e.type === "keydown") { $("menu").hidden && $("cheat").hidden ? openMenu() : closeMenu(); return; }
+        if (!$("menu").hidden || !$("cheat").hidden) return;
+        if (isDesk()) { deskKey(e); return; }
         const k = KB[e.code];
         if (k === undefined) return;
         e.preventDefault();
         if (e.type === "keydown") kbKeys |= 1 << k; else kbKeys &= ~(1 << k);
       }
       addEventListener("keydown", onKey); addEventListener("keyup", onKey);
+      addEventListener("blur", () => { kbKeys = 0; if (speed > 1 && isDesk()) speed = 1; });
 
       // gamepads (standard mapping)
       const GP = { 1: KEY.a, 0: KEY.b, 3: KEY.x, 2: KEY.y, 4: KEY.l, 5: KEY.r, 8: KEY.select, 9: KEY.start, 12: KEY.up, 13: KEY.down, 14: KEY.left, 15: KEY.right };
@@ -729,7 +781,8 @@
       // ---------- menu ----------
       function openMenu() {
         running = false;
-        touchKeys = 0; active.clear();
+        touchKeys = 0; kbKeys = 0; active.clear();
+        if (isDesk()) speed = 1;
         syncMenu();
         $("menu").hidden = false;
       }
@@ -744,12 +797,15 @@
         });
         $("setSize").value = settings.size; $("setAlpha").value = settings.alpha;
         $("setTurbo").checked = settings.turbo; $("setTurboB").checked = settings.turboB; $("setHud").checked = settings.hud;
+        document.body.classList.toggle("desk", isDesk());
+        renderKeys();
       }
       document.querySelectorAll(".seg").forEach((seg) => {
         seg.addEventListener("click", (e) => {
           const b = e.target.closest("button"); if (!b) return;
           settings[seg.dataset.key] = b.dataset.v;
           if (seg.dataset.key === "bigScreen") swap = b.dataset.v === "1";
+          if (seg.dataset.key === "mode") applyMode();
           saveSettings(); syncMenu();
         });
       });
@@ -921,6 +977,274 @@
         toast(`코드 ${parsedCodes.length}줄 저장${cheat.codesOn ? " · 켜짐" : ""}`);
       };
       $("cCodesOn").onchange = () => { cheat.codesOn = $("cCodesOn").checked; saveCheats(); };
+
+      // ================= computer edition =================
+      // Only used when isDesk() is true; the phone layout above never runs these paths.
+      const autoDesk = !isIOS && matchMedia("(hover: hover) and (pointer: fine)").matches;
+      function isDesk() { return settings.mode === "desk" || (settings.mode === "auto" && autoDesk); }
+      function applyMode() {
+        document.body.classList.toggle("desk", isDesk());
+        syncMenu();
+      }
+
+      // ---- key bindings (action -> KeyboardEvent.code) ----
+      const ACTIONS = [
+        ["up", "위"], ["down", "아래"], ["left", "왼쪽"], ["right", "오른쪽"],
+        ["a", "A (공격)"], ["b", "B (점프)"], ["x", "X"], ["y", "Y"], ["l", "L"], ["r", "R"],
+        ["start", "START"], ["select", "SELECT"],
+        ["ff", "빨리 감기 (누르는 동안)"], ["swap", "큰 화면 바꾸기"], ["layout", "배치 바꾸기"], ["full", "전체 화면"],
+      ];
+      const DEFAULT_BINDS = {
+        up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight",
+        a: "KeyX", b: "KeyZ", x: "KeyS", y: "KeyA", l: "KeyQ", r: "KeyW",
+        start: "Enter", select: "ShiftRight", ff: "Space", swap: "Tab", layout: "KeyV", full: "KeyF",
+      };
+      const binds = () => Object.assign({}, DEFAULT_BINDS, settings.binds || {});
+      function keyName(code) {
+        if (!code) return "없음";
+        const m = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: "Space", Enter: "Enter", Tab: "Tab",
+          ShiftLeft: "왼쪽 Shift", ShiftRight: "오른쪽 Shift", ControlLeft: "왼쪽 Ctrl", ControlRight: "오른쪽 Ctrl",
+          AltLeft: "왼쪽 Alt", AltRight: "오른쪽 Alt", MetaLeft: "왼쪽 ⌘", MetaRight: "오른쪽 ⌘", Backspace: "Backspace",
+          Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'",
+          Comma: ",", Period: ".", Slash: "/", Backslash: "\\", CapsLock: "Caps Lock" };
+        if (m[code]) return m[code];
+        if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+        if (/^Digit\d$/.test(code)) return code.slice(5);
+        if (/^Numpad/.test(code)) return "숫자패드 " + code.slice(6);
+        return code;
+      }
+      let capturing = null;
+      function renderKeys() {
+        const box = $("keyList"); if (!box) return;
+        const b = binds();
+        box.innerHTML = "";
+        for (const [act, label] of ACTIONS) {
+          const l = document.createElement("div"); l.textContent = label;
+          const btn = document.createElement("button");
+          btn.textContent = capturing === act ? "키를 누르세요…" : keyName(b[act]);
+          if (capturing === act) btn.className = "wait";
+          btn.onclick = () => { capturing = capturing === act ? null : act; renderKeys(); };
+          box.appendChild(l); box.appendChild(btn);
+        }
+      }
+      addEventListener("keydown", (e) => {
+        if (!capturing) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (e.code !== "Escape") {
+          const b = binds();
+          for (const k in b) if (b[k] === e.code) b[k] = ""; // one action per key
+          b[capturing] = e.code;
+          settings.binds = b; saveSettings();
+        }
+        capturing = null; renderKeys(); updateKeyGuide();
+      }, true);
+      $("keysReset").onclick = () => { settings.binds = null; saveSettings(); capturing = null; renderKeys(); updateKeyGuide(); };
+      function toggleFull() {
+        const d = document;
+        if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+        else { const el = d.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
+      }
+      $("goFull").onclick = toggleFull;
+      const LAYOUTS = [["focus", "큰 화면 + 옆 화면"], ["side", "나란히"], ["stack", "위아래"]];
+      function deskKey(e) {
+        const b = binds();
+        let act = null;
+        for (const k in b) if (b[k] === e.code) { act = k; break; }
+        if (!act) return;
+        e.preventDefault();
+        const down = e.type === "keydown";
+        if (KEY[act] !== undefined) { if (down) kbKeys |= 1 << KEY[act]; else kbKeys &= ~(1 << KEY[act]); return; }
+        if (act === "ff") {
+          const was = speed; speed = down ? 3 : 1;
+          if (!down && was > 1 && audioNode) audioNode.port.postMessage("flush");
+          return;
+        }
+        if (!down || e.repeat) return;
+        if (act === "swap") { swap = !swap; settings.bigScreen = swap ? "1" : "0"; saveSettings(); layout(); }
+        else if (act === "layout") {
+          const i = (LAYOUTS.findIndex((x) => x[0] === settings.deskLayout) + 1) % LAYOUTS.length;
+          settings.deskLayout = LAYOUTS[i][0]; saveSettings(); layout(); toast("화면 배치: " + LAYOUTS[i][1]);
+        } else if (act === "full") toggleFull();
+      }
+      function updateKeyGuide() {
+        const g = $("keyguide"); if (!g) return;
+        const b = binds(), n = (a) => keyName(b[a]);
+        const rows = [
+          [`${n("left")} ${n("right")} ${n("up")} ${n("down")}`, "이동"], [n("a"), "공격 (A)"], [n("b"), "점프 (B)"],
+          [n("y"), "Y"], [n("x"), "X"], [n("l"), "L"], [n("r"), "R"], [n("start"), "START"], [n("select"), "SELECT"],
+          [n("ff"), "빨리 감기"], [n("swap"), "화면 바꾸기"], [n("layout"), "배치 바꾸기"], [n("full"), "전체 화면"], ["Esc", "설정"],
+        ];
+        g.innerHTML = `<div class="t">조작 키</div><div class="kg">` + rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("") +
+          `</div><div style="margin-top:6px;color:#8b8d99">아래 화면은 마우스로 클릭</div>`;
+      }
+
+      // ---- wide layouts ----
+      function layoutDesk() {
+        pad.style.display = "none";
+        for (const c of scr) c.style.display = "none";
+        const W = innerWidth, H = innerHeight, m = Math.round(Math.min(W, H) * 0.014) + 6;
+        const lay = settings.deskLayout;
+        let big, small, guide = null;
+        if (lay === "side") {
+          const s = Math.min((W - 3 * m) / 512, (H - 2 * m) / 192);
+          const w = 256 * s, h = 192 * s, x0 = (W - 2 * w - m) / 2, y0 = (H - h) / 2;
+          rects.s0 = { x: x0, y: y0, w, h }; rects.s1 = { x: x0 + w + m, y: y0, w, h };
+        } else if (lay === "stack") {
+          const s = Math.min((W - 2 * m) / 256, (H - 3 * m) / 384);
+          const w = 256 * s, h = 192 * s, x0 = (W - w) / 2, y0 = (H - 2 * h - m) / 2;
+          rects.s0 = { x: x0, y: y0, w, h }; rects.s1 = { x: x0, y: y0 + h + m, w, h };
+        } else {
+          // one 4:3 screen at full height; the rest of a 16:9 / 16:10 width holds the other screen.
+          const minSide = Math.max(230, W * 0.2);
+          let mw = Math.min((H - 2 * m) * 4 / 3, W - 3 * m - minSide), mh = mw * 0.75;
+          let sw = W - 3 * m - mw;
+          sw = Math.min(sw, mh * 4 / 3 * 0.6);
+          const sh = sw * 0.75;
+          const total = mw + m + sw, x0 = (W - total) / 2, y0 = (H - mh) / 2;
+          big = { x: x0, y: y0, w: mw, h: mh };
+          small = { x: x0 + mw + m, y: y0, w: sw, h: sh };
+          if (swap) { rects.s1 = big; rects.s0 = small; } else { rects.s0 = big; rects.s1 = small; }
+          guide = { x: small.x, y: small.y + sh + m, w: sw };
+        }
+        rects.pip = -1;
+        const g = $("keyguide");
+        updateKeyGuide();
+        if (guide && started && H - guide.y > 250) { g.style.display = "block"; g.style.left = guide.x + "px"; g.style.top = guide.y + "px"; g.style.width = guide.w + "px"; }
+        else g.style.display = "none";
+        const main = lay === "focus" ? big : rects.s0;
+        $("hud").style.left = (main.x + 6) + "px"; $("hud").style.top = (main.y + 6) + "px";
+        $("hud").style.display = settings.hud && started ? "block" : "none";
+        if (!glr) glInit();
+        if (glr) {
+          const c = $("gl"), dpr = window.devicePixelRatio || 1;
+          c.style.display = started ? "block" : "none";
+          const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+          if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+        } else {
+          // no WebGL: fall back to the 2D canvases in the same places
+          for (let i = 0; i < 2; i++) { const r = i ? rects.s1 : rects.s0; place(scr[i], r.x, r.y, r.w, r.h); scr[i].style.display = started ? "block" : "none"; }
+          setupCanvases(Math.max(rects.s0.w, rects.s1.w) / 256);
+        }
+        if (started) draw();
+      }
+      addEventListener("fullscreenchange", () => setTimeout(layout, 60));
+
+      // ---- WebGL pixel-art renderer ----
+      // Each screen: upload 256x192 -> Scale2x -> Scale2x (1024x768, smooth diagonals, crisp pixel art)
+      // -> final pass with sharp-bilinear sampling to the on-screen size.
+      let glr = null;
+      function glInit() {
+        const c = $("gl");
+        const gl = c.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
+        if (!gl) return;
+        const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}";
+        const EPX = `precision highp float;uniform sampler2D t;uniform vec2 sz;varying vec2 uv;
+          bool eq(vec3 a,vec3 b){vec3 d=abs(a-b);return max(d.r,max(d.g,d.b))<0.02;}
+          void main(){vec2 q=uv*sz;vec2 sp=floor(q);vec2 sub=q-sp;vec2 d=1.0/sz;vec2 c=(sp+0.5)*d;
+          vec3 P=texture2D(t,c).rgb;vec3 A=texture2D(t,c-vec2(0.0,d.y)).rgb;vec3 B=texture2D(t,c+vec2(d.x,0.0)).rgb;
+          vec3 C=texture2D(t,c-vec2(d.x,0.0)).rgb;vec3 D=texture2D(t,c+vec2(0.0,d.y)).rgb;vec3 o=P;
+          bool L=sub.x<0.5;bool T=sub.y<0.5;
+          if(T&&L){if(eq(C,A)&&!eq(C,D)&&!eq(A,B))o=A;}
+          else if(T){if(eq(A,B)&&!eq(A,C)&&!eq(B,D))o=B;}
+          else if(L){if(eq(D,C)&&!eq(D,B)&&!eq(C,A))o=C;}
+          else{if(eq(B,D)&&!eq(B,A)&&!eq(D,C))o=D;}
+          gl_FragColor=vec4(o,1.0);}`;
+        const OUT = `precision highp float;uniform sampler2D t;uniform vec2 sz;uniform vec2 osz;uniform float sharp;varying vec2 uv;
+          void main(){vec2 st=vec2(uv.x,1.0-uv.y);
+          if(sharp>0.5){vec2 tx=st*sz;vec2 sc=max(floor(osz/sz),vec2(1.0));vec2 fl=floor(tx);vec2 f=tx-fl-0.5;
+          vec2 rr=0.5-0.5/sc;vec2 g=(f-clamp(f,-rr,rr))*sc+0.5;st=(fl+g)/sz;}
+          gl_FragColor=vec4(texture2D(t,st).rgb,1.0);}`;
+        function prog(fs) {
+          const p = gl.createProgram();
+          for (const [type, srcText] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
+            const sh = gl.createShader(type); gl.shaderSource(sh, srcText); gl.compileShader(sh);
+            if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+            gl.attachShader(p, sh);
+          }
+          gl.bindAttribLocation(p, 0, "p"); gl.linkProgram(p);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+          return { p, t: gl.getUniformLocation(p, "t"), sz: gl.getUniformLocation(p, "sz"), osz: gl.getUniformLocation(p, "osz"), sharp: gl.getUniformLocation(p, "sharp") };
+        }
+        function tex(w, h) {
+          const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          return t;
+        }
+        function target(w, h) {
+          const t = tex(w, h), f = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          return { t, f, w, h };
+        }
+        try {
+          const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          glr = { gl, epx: prog(EPX), out: prog(OUT), scr: [0, 1].map(() => ({ src: tex(256, 192), x2: target(512, 384), x4: target(1024, 768), view: null })) };
+        } catch (e) { console.warn("WebGL renderer unavailable", e); glr = null; }
+      }
+      function glFilter(t, linear) {
+        const gl = glr.gl, f = linear ? gl.LINEAR : gl.NEAREST;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+      }
+      function glPass(pr, t, sw, sh) {
+        const gl = glr.gl;
+        gl.useProgram(pr.p);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.uniform1i(pr.t, 0); gl.uniform2f(pr.sz, sw, sh);
+      }
+      function glDraw() {
+        const gl = glr.gl, c = $("gl"), dpr = c.width / innerWidth;
+        const mode = settings.deskFilter;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, c.width, c.height);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        for (let i = 0; i < 2; i++) {
+          const s = glr.scr[i], r = i ? rects.s1 : rects.s0;
+          if (!s.view || s.view.buffer !== M.HEAPU8.buffer) s.view = new Uint8Array(FB[i].data.buffer, FB[i].data.byteOffset, 256 * 192 * 4);
+          gl.bindTexture(gl.TEXTURE_2D, s.src);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 192, gl.RGBA, gl.UNSIGNED_BYTE, s.view);
+          let finalTex = s.src, fw = 256, fh = 192;
+          if (mode === "hq") {
+            glFilter(s.src, false);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, s.x2.f); gl.viewport(0, 0, 512, 384);
+            glPass(glr.epx, s.src, 256, 192); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            glFilter(s.x2.t, false);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, s.x4.f); gl.viewport(0, 0, 1024, 768);
+            glPass(glr.epx, s.x2.t, 512, 384); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            finalTex = s.x4.t; fw = 1024; fh = 768;
+          }
+          glFilter(finalTex, mode !== "pixel");
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          const vx = Math.round(r.x * dpr), vw = Math.round(r.w * dpr), vh = Math.round(r.h * dpr);
+          const vy = c.height - Math.round(r.y * dpr) - vh;
+          gl.viewport(vx, vy, vw, vh);
+          glPass(glr.out, finalTex, fw, fh);
+          gl.uniform2f(glr.out.osz, vw, vh);
+          gl.uniform1f(glr.out.sharp, mode === "smooth" || mode === "pixel" ? 0 : 1);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      }
+
+      // ---- mouse cursor hides while playing; drag & drop import ----
+      let idleT = 0;
+      addEventListener("mousemove", () => {
+        document.body.classList.remove("idle");
+        clearTimeout(idleT);
+        idleT = setTimeout(() => { if (started && isDesk() && $("menu").hidden && $("cheat").hidden) document.body.classList.add("idle"); }, 2500);
+      });
+      addEventListener("dragover", (e) => { if ($("home").hidden) return; e.preventDefault(); document.body.classList.add("dragging"); });
+      addEventListener("dragleave", () => document.body.classList.remove("dragging"));
+      addEventListener("drop", (e) => {
+        document.body.classList.remove("dragging");
+        if ($("home").hidden) return;
+        e.preventDefault();
+        const f = e.dataTransfer && e.dataTransfer.files[0];
+        if (f) importChosen(f);
+      });
 
       // ---------- boot ----------
       refreshHome().then(() => {
