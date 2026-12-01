@@ -110,6 +110,28 @@
       .keys button { font: inherit; font-size: 13.5px; min-width: 92px; padding: 7px 10px; border-radius: 9px; border: 1px solid #3c4052; background: #23252f; color: #fff; }
       .keys button.wait { background: #e07a2c; border-color: #f0954a; }
       #dropHint { display: none; }
+      .card.wide { width: min(760px, 100%); }
+      #kcTable { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 6px 12px; align-items: center; }
+      #kcTable .kl { font-size: 14px; color: #ddd; }
+      .kslots { display: flex; gap: 6px; flex-wrap: wrap; }
+      button.slot { position: relative; font: inherit; font-size: 13.5px; min-width: 104px; padding: 8px 26px 8px 10px; border-radius: 9px; border: 1px solid #3c4052; background: #23252f; color: #fff; text-align: left; }
+      button.slot.add { color: #8b8d99; border-style: dashed; padding-right: 10px; }
+      button.slot.wait { background: #e07a2c; border-color: #f0954a; padding-right: 10px; }
+      button.slot .x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 6px; color: #aaa; }
+      button.slot .x:hover { background: #3c4052; color: #fff; }
+      .combo { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 8px 0; border-bottom: 1px solid #23252f; }
+      .combo .eq { color: #8b8d99; font-size: 13px; margin: 0 4px; }
+      .chip { font: inherit; font-size: 12.5px; padding: 6px 9px; border-radius: 8px; border: 1px solid #3c4052; background: #1d1f28; color: #bbb; display: inline-block; }
+      button.chip.sel { background: #e07a2c; border-color: #f0954a; color: #fff; font-weight: 700; }
+      button.chip.del { margin-left: auto; color: #ff9b8f; }
+      #kcTest { display: flex; flex-wrap: wrap; gap: 5px; }
+      #kcTest .chip.lit { background: #e07a2c; border-color: #f0954a; color: #fff; font-weight: 700; }
+      #deskGear {
+        position: absolute; right: 14px; top: 12px; z-index: 6; display: none; width: 40px; height: 40px; border-radius: 12px;
+        border: 1px solid rgba(255,255,255,.2); background: rgba(30,31,40,.7); color: #ddd; font-size: 20px; cursor: pointer; transition: opacity .3s;
+      }
+      #deskGear:hover { background: rgba(224,122,44,.85); color: #fff; }
+      body.idle #deskGear { opacity: 0; }
       body.desk #dropHint { display: block; }
       body.dragging #home .card { outline: 3px dashed #e07a2c; outline-offset: 6px; }
     </style>
@@ -123,6 +145,7 @@
       <div id="pad"></div>
       <div id="hud"></div>
       <div id="keyguide"></div>
+      <button id="deskGear" title="설정 (Esc / F1)">⚙︎</button>
     </div>
     <div id="toast"></div>
 
@@ -133,6 +156,7 @@
         <p id="romInfo" class="muted">게임 파일을 확인하는 중…</p>
         <button id="btnStart" class="ui main" hidden>▶ 게임 시작</button>
         <button id="btnImport" class="ui">게임 파일 가져오기 (.zip / .nds)</button>
+        <button id="homeKeys" class="ui desk-only">⌨ 키 설정</button>
         <input id="romFile" type="file" hidden />
         <div id="prog" hidden><div class="bar"><div id="progBar"></div></div><p id="progText" class="muted"></p></div>
         <p id="err"></p>
@@ -160,9 +184,8 @@
           <p class="muted">큰 화면 + 옆 화면: 와이드 화면에 꼭 맞게 한 화면을 세로 가득 키우고, 남는 오른쪽에 다른 화면과 키 안내를 둬요. 아래 화면은 어디 있든 마우스로 클릭(터치)할 수 있어요.</p>
           <div class="seg" data-key="bigScreen"><button data-v="0">위 화면 크게</button><button data-v="1">아래 화면 크게</button></div>
           <h2>키 설정</h2>
-          <p class="muted">바꿀 항목을 누른 뒤 원하는 키를 누르세요. (Esc는 설정 창 열기·닫기로 고정)</p>
-          <div class="keys" id="keyList"></div>
-          <div class="row" style="margin-top:8px"><button class="ui" id="keysReset">키 기본값으로</button><button class="ui" id="goFull">전체 화면</button></div>
+          <p class="muted">기능마다 키를 3개까지, 키 하나로 여러 버튼을 한 번에 누르는 조합 키도 만들 수 있어요.</p>
+          <div class="row"><button class="ui" id="openKeys">⌨ 키 설정 열기</button><button class="ui" id="goFull">전체 화면</button></div>
         </div>
         <div class="phone-only">
         <h2>화질</h2>
@@ -225,6 +248,25 @@
           <label class="line">코드 켜기 <input type="checkbox" id="cCodesOn" /></label>
           <button class="ui" id="cCodesSave">코드 저장</button>
         </div>
+      </div>
+    </div>
+
+    <div id="keycfg" class="overlay" hidden>
+      <div class="card wide">
+        <div class="row"><h1 style="flex:3">⌨ 키 설정</h1><button class="ui sm" id="kcClose" style="flex:0">닫기</button></div>
+        <p class="muted">칸을 누르고 쓰고 싶은 키를 누르면 바로 저장돼요. 한 기능에 키를 3개까지 넣을 수 있고, 다른 곳에 쓰던 키를 넣으면 그쪽에서 자동으로 옮겨 와요. 칸 오른쪽 ×는 지우기, 키를 기다릴 때 Esc는 취소예요.</p>
+        <h2>빠른 설정</h2>
+        <div class="seg" id="kcPresets"></div>
+        <h2>기능별 키</h2>
+        <div id="kcTable"></div>
+        <h2>조합 키 (키 하나 = 여러 버튼 동시에)</h2>
+        <p class="muted">예: 키 하나에 L + A를 묶으면 스킬처럼 두 버튼을 한 번에 눌러요. 누르고 있는 동안 계속 눌린 상태예요.</p>
+        <div id="kcCombos"></div>
+        <button class="ui" id="kcAddCombo">+ 조합 키 추가</button>
+        <h2>눌러서 확인</h2>
+        <p id="kcTestKeys" class="muted"></p>
+        <div id="kcTest"></div>
+        <div class="row" style="margin-top:12px"><button class="ui" id="kcReset">모두 기본값으로</button></div>
       </div>
     </div>
 
@@ -390,7 +432,7 @@
           started = running = true;
           layout();
           setInterval(checkSave, 1000);
-          if (isDesk()) toast("Esc: 설정 · 키 바꾸기 / F: 전체 화면", 3500);
+          if (isDesk()) toast("설정·키 설정: 오른쪽 위 ⚙︎ 또는 Esc / F1", 3500);
         } catch (e) {
           console.error(e);
           let msg = (e && e.message) || String(e);
@@ -546,7 +588,7 @@
       function layout() {
         document.body.classList.toggle("desk", isDesk());
         if (isDesk()) { layoutDesk(); return; }
-        pad.style.display = ""; $("gl").style.display = "none"; $("keyguide").style.display = "none";
+        pad.style.display = ""; $("gl").style.display = "none"; $("keyguide").style.display = "none"; $("deskGear").style.display = "none";
         const W = innerWidth, H = innerHeight, S = insets();
         const k = settings.size / 100;
         const land = W > H;
@@ -750,9 +792,10 @@
       // keyboard: arrows, X=A, Z=B, S=X, A=Y, Q=L, W=R, Enter=Start, Shift=Select, Esc=menu
       const KB = { ArrowRight: KEY.right, ArrowLeft: KEY.left, ArrowDown: KEY.down, ArrowUp: KEY.up, ShiftLeft: KEY.select, ShiftRight: KEY.select, Enter: KEY.start, KeyZ: KEY.b, KeyX: KEY.a, KeyA: KEY.y, KeyS: KEY.x, KeyQ: KEY.l, KeyW: KEY.r };
       function onKey(e) {
-        if (capturing || !started || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-        if (e.code === "Escape" && e.type === "keydown") { $("menu").hidden && $("cheat").hidden ? openMenu() : closeMenu(); return; }
-        if (!$("menu").hidden || !$("cheat").hidden) return;
+        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || !$("keycfg").hidden) return;
+        const overlay = !$("menu").hidden || !$("cheat").hidden;
+        if (e.code === "Escape" && e.type === "keydown") { if (overlay) closeMenu(); else if (started) openMenu(); return; }
+        if (!started || overlay) return;
         if (isDesk()) { deskKey(e); return; }
         const k = KB[e.code];
         if (k === undefined) return;
@@ -760,7 +803,7 @@
         if (e.type === "keydown") kbKeys |= 1 << k; else kbKeys &= ~(1 << k);
       }
       addEventListener("keydown", onKey); addEventListener("keyup", onKey);
-      addEventListener("blur", () => { kbKeys = 0; if (speed > 1 && isDesk()) speed = 1; });
+      addEventListener("blur", () => { kbKeys = 0; if (isDesk()) releaseAll(); });
 
       // gamepads (standard mapping)
       const GP = { 1: KEY.a, 0: KEY.b, 3: KEY.x, 2: KEY.y, 4: KEY.l, 5: KEY.r, 8: KEY.select, 9: KEY.start, 12: KEY.up, 13: KEY.down, 14: KEY.left, 15: KEY.right };
@@ -782,12 +825,12 @@
       function openMenu() {
         running = false;
         touchKeys = 0; kbKeys = 0; active.clear();
-        if (isDesk()) speed = 1;
+        if (isDesk()) releaseAll();
         syncMenu();
         $("menu").hidden = false;
       }
       function closeMenu() {
-        $("menu").hidden = true; $("cheat").hidden = true;
+        $("menu").hidden = true; $("cheat").hidden = true; $("keycfg").hidden = true; cap = null;
         layout();
         resume();
       }
@@ -798,7 +841,6 @@
         $("setSize").value = settings.size; $("setAlpha").value = settings.alpha;
         $("setTurbo").checked = settings.turbo; $("setTurboB").checked = settings.turboB; $("setHud").checked = settings.hud;
         document.body.classList.toggle("desk", isDesk());
-        renderKeys();
       }
       document.querySelectorAll(".seg").forEach((seg) => {
         seg.addEventListener("click", (e) => {
@@ -987,58 +1029,235 @@
         syncMenu();
       }
 
-      // ---- key bindings (action -> KeyboardEvent.code) ----
+      // ---- key settings (computer): up to 3 keys per function, combo keys, presets ----
       const ACTIONS = [
-        ["up", "위"], ["down", "아래"], ["left", "왼쪽"], ["right", "오른쪽"],
+        ["up", "↑ 위"], ["down", "↓ 아래"], ["left", "← 왼쪽"], ["right", "→ 오른쪽"],
         ["a", "A (공격)"], ["b", "B (점프)"], ["x", "X"], ["y", "Y"], ["l", "L"], ["r", "R"],
         ["start", "START"], ["select", "SELECT"],
-        ["ff", "빨리 감기 (누르는 동안)"], ["swap", "큰 화면 바꾸기"], ["layout", "배치 바꾸기"], ["full", "전체 화면"],
+        ["ff", "빨리 감기 (누르는 동안)"], ["swap", "큰 화면 바꾸기"], ["layout", "배치 바꾸기"], ["full", "전체 화면"], ["menu", "설정 열기"],
       ];
-      const DEFAULT_BINDS = {
-        up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight",
-        a: "KeyX", b: "KeyZ", x: "KeyS", y: "KeyA", l: "KeyQ", r: "KeyW",
-        start: "Enter", select: "ShiftRight", ff: "Space", swap: "Tab", layout: "KeyV", full: "KeyF",
+      const ACT_LABEL = Object.fromEntries(ACTIONS);
+      const DS_BTNS = ["up", "down", "left", "right", "a", "b", "x", "y", "l", "r", "start", "select"];
+      const DS_SHORT = { up: "↑", down: "↓", left: "←", right: "→", a: "A", b: "B", x: "X", y: "Y", l: "L", r: "R", start: "START", select: "SELECT" };
+      const MAX_SLOTS = 3;
+      const PRESETS = {
+        ds: { label: "기본 (방향키 + Z·X)", binds: {
+          up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"],
+          a: ["KeyX"], b: ["KeyZ"], x: ["KeyS"], y: ["KeyA"], l: ["KeyQ"], r: ["KeyW"],
+          start: ["Enter"], select: ["ShiftRight"], ff: ["Space"], swap: ["Tab"], layout: ["KeyV"], full: ["KeyF"], menu: ["Escape", "F1"] } },
+        pc: { label: "PC 메이플식 (Ctrl 공격·Alt 점프)", binds: {
+          up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"],
+          a: ["ControlLeft"], b: ["AltLeft"], x: ["KeyS"], y: ["KeyA"], l: ["KeyQ"], r: ["KeyE"],
+          start: ["Enter"], select: ["ShiftLeft"], ff: ["Space"], swap: ["Tab"], layout: ["KeyV"], full: ["KeyF"], menu: ["Escape", "F1"] } },
+        wasd: { label: "WASD 이동 + J 공격·K 점프", binds: {
+          up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"],
+          a: ["KeyJ"], b: ["KeyK"], x: ["KeyI"], y: ["KeyU"], l: ["KeyQ"], r: ["KeyE"],
+          start: ["Enter"], select: ["ShiftRight"], ff: ["Space"], swap: ["Tab"], layout: ["KeyV"], full: ["KeyF"], menu: ["Escape", "F1"] } },
       };
-      const binds = () => Object.assign({}, DEFAULT_BINDS, settings.binds || {});
+      const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
+      const clone = (o) => JSON.parse(JSON.stringify(o));
+      function getBinds() {
+        const out = clone(PRESETS.ds.binds);
+        if (settings.binds2) { for (const k in out) if (Array.isArray(settings.binds2[k])) out[k] = settings.binds2[k].slice(0, MAX_SLOTS); }
+        else if (settings.binds) { for (const k in settings.binds) if (out[k]) out[k] = settings.binds[k] ? [settings.binds[k]] : []; } // older one-key format
+        return out;
+      }
+      function getCombos() { return Array.isArray(settings.combos) ? settings.combos : []; }
+      let codeMap = new Map(); // code -> { mask, acts: [] }
+      function rebuildKeys() {
+        codeMap = new Map();
+        const b = getBinds();
+        const ent = (c) => { if (!codeMap.has(c)) codeMap.set(c, { mask: 0, acts: [] }); return codeMap.get(c); };
+        for (const act in b) for (const c of b[act]) {
+          if (!c) continue;
+          const e = ent(c);
+          if (KEY[act] !== undefined) e.mask |= 1 << KEY[act]; else e.acts.push(act);
+        }
+        for (const cb of getCombos()) if (cb.code) { const e = ent(cb.code); for (const k of cb.keys) e.mask |= 1 << KEY[k]; }
+        updateKeyGuide();
+      }
+      function saveBinds(b, combos) {
+        settings.binds2 = b; settings.binds = null;
+        if (combos) settings.combos = combos;
+        saveSettings(); rebuildKeys();
+      }
       function keyName(code) {
         if (!code) return "없음";
         const m = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: "Space", Enter: "Enter", Tab: "Tab",
           ShiftLeft: "왼쪽 Shift", ShiftRight: "오른쪽 Shift", ControlLeft: "왼쪽 Ctrl", ControlRight: "오른쪽 Ctrl",
-          AltLeft: "왼쪽 Alt", AltRight: "오른쪽 Alt", MetaLeft: "왼쪽 ⌘", MetaRight: "오른쪽 ⌘", Backspace: "Backspace",
+          AltLeft: isMac ? "왼쪽 Option" : "왼쪽 Alt", AltRight: isMac ? "오른쪽 Option" : "오른쪽 Alt",
+          MetaLeft: isMac ? "왼쪽 ⌘" : "왼쪽 Win", MetaRight: isMac ? "오른쪽 ⌘" : "오른쪽 Win", Backspace: "Backspace", Escape: "Esc",
           Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Semicolon: ";", Quote: "'",
-          Comma: ",", Period: ".", Slash: "/", Backslash: "\\", CapsLock: "Caps Lock" };
+          Comma: ",", Period: ".", Slash: "/", Backslash: "\\", CapsLock: "Caps Lock", Delete: "Delete", Insert: "Insert",
+          Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ContextMenu: "메뉴 키", IntlBackslash: "₩", Lang1: "한/영", Lang2: "한자" };
         if (m[code]) return m[code];
         if (/^Key[A-Z]$/.test(code)) return code.slice(3);
         if (/^Digit\d$/.test(code)) return code.slice(5);
-        if (/^Numpad/.test(code)) return "숫자패드 " + code.slice(6);
+        if (/^Numpad/.test(code)) return "숫자패드 " + code.slice(6).replace("Enter", "Enter").replace("Add", "+").replace("Subtract", "-").replace("Multiply", "*").replace("Divide", "/").replace("Decimal", ".");
         return code;
       }
-      let capturing = null;
-      function renderKeys() {
-        const box = $("keyList"); if (!box) return;
-        const b = binds();
-        box.innerHTML = "";
-        for (const [act, label] of ACTIONS) {
-          const l = document.createElement("div"); l.textContent = label;
-          const btn = document.createElement("button");
-          btn.textContent = capturing === act ? "키를 누르세요…" : keyName(b[act]);
-          if (capturing === act) btn.className = "wait";
-          btn.onclick = () => { capturing = capturing === act ? null : act; renderKeys(); };
-          box.appendChild(l); box.appendChild(btn);
+      // who currently owns a key (for moving it)
+      function ownerOf(code, b, combos) {
+        for (const act in b) if (b[act].includes(code)) return ACT_LABEL[act];
+        const i = combos.findIndex((c) => c.code === code);
+        return i >= 0 ? "조합 키 " + (i + 1) : null;
+      }
+      function takeKey(code, b, combos) {
+        for (const act in b) b[act] = b[act].filter((c) => c !== code);
+        for (const c of combos) if (c.code === code) c.code = "";
+      }
+
+      // live state of held keys
+      const pressed = new Set();
+      function maskOf(set) { let m = 0; for (const c of set) { const e = codeMap.get(c); if (e) m |= e.mask; } return m; }
+      function hasAct(set, act) { for (const c of set) { const e = codeMap.get(c); if (e && e.acts.includes(act)) return true; } return false; }
+      function releaseAll() { pressed.clear(); kbKeys = 0; if (speed > 1 && isDesk()) speed = 1; }
+      function deskKey(e) {
+        const ent = codeMap.get(e.code);
+        if (!ent) return;
+        e.preventDefault();
+        const down = e.type === "keydown";
+        if (down) pressed.add(e.code); else pressed.delete(e.code);
+        kbKeys = maskOf(pressed);
+        const was = speed; speed = hasAct(pressed, "ff") ? 3 : 1;
+        if (was > 1 && speed === 1 && audioNode) audioNode.port.postMessage("flush");
+        if (!down || e.repeat) return;
+        for (const act of ent.acts) {
+          if (act === "swap") { swap = !swap; settings.bigScreen = swap ? "1" : "0"; saveSettings(); layout(); }
+          else if (act === "layout") {
+            const i = (LAYOUTS.findIndex((x) => x[0] === settings.deskLayout) + 1) % LAYOUTS.length;
+            settings.deskLayout = LAYOUTS[i][0]; saveSettings(); layout(); toast("화면 배치: " + LAYOUTS[i][1]);
+          } else if (act === "full") toggleFull();
+          else if (act === "menu") openMenu();
         }
       }
-      addEventListener("keydown", (e) => {
-        if (!capturing) return;
-        e.preventDefault(); e.stopImmediatePropagation();
-        if (e.code !== "Escape") {
-          const b = binds();
-          for (const k in b) if (b[k] === e.code) b[k] = ""; // one action per key
-          b[capturing] = e.code;
-          settings.binds = b; saveSettings();
+
+      // ---- key settings window ----
+      let cap = null;            // { act, slot } or { combo: index }
+      let swallowUp = null;      // keyup of the key just assigned
+      let testPressed = new Set();
+      function openKeys() {
+        running = false; touchKeys = 0; releaseAll(); testPressed.clear();
+        $("menu").hidden = true; $("cheat").hidden = true;
+        cap = null; renderKeycfg();
+        $("keycfg").hidden = false;
+      }
+      function startCap(target, btn) {
+        cap = target; if (btn) btn.blur(); // so Space/Enter cannot "click" the button again
+        renderKeycfg();
+      }
+      function renderKeycfg() {
+        const b = getBinds(), combos = getCombos();
+        const tbl = $("kcTable"); tbl.innerHTML = "";
+        for (const [act, label] of ACTIONS) {
+          const l = document.createElement("div"); l.className = "kl"; l.textContent = label; tbl.appendChild(l);
+          const cell = document.createElement("div"); cell.className = "kslots";
+          const codes = b[act] || [];
+          const n = Math.min(MAX_SLOTS, codes.length + 1);
+          for (let i = 0; i < n; i++) {
+            const btn = document.createElement("button");
+            const waiting = cap && cap.act === act && cap.slot === i;
+            if (waiting) { btn.className = "slot wait"; btn.textContent = "키를 누르세요… (Esc 취소)"; }
+            else if (codes[i]) {
+              btn.className = "slot"; btn.textContent = keyName(codes[i]);
+              const x = document.createElement("span"); x.className = "x"; x.textContent = "×"; x.title = "지우기";
+              x.onclick = (ev) => {
+                ev.stopPropagation();
+                if (act === "menu" && codes.length === 1) { toast("설정 열기 키는 하나는 남겨 두세요."); return; }
+                const nb = getBinds(); nb[act].splice(i, 1); saveBinds(nb); renderKeycfg();
+              };
+              btn.appendChild(x);
+            } else { btn.className = "slot add"; btn.textContent = "+ 키 추가"; }
+            btn.onclick = () => startCap({ act, slot: i }, btn);
+            cell.appendChild(btn);
+          }
+          tbl.appendChild(cell);
         }
-        capturing = null; renderKeys(); updateKeyGuide();
+        // combos
+        const box = $("kcCombos"); box.innerHTML = "";
+        if (!combos.length) box.innerHTML = '<p class="muted">아직 없어요. 아래 버튼으로 추가해 보세요.</p>';
+        combos.forEach((cb, idx) => {
+          const row = document.createElement("div"); row.className = "combo";
+          const kb = document.createElement("button");
+          const waiting = cap && cap.combo === idx;
+          kb.className = "slot" + (waiting ? " wait" : cb.code ? "" : " add");
+          kb.textContent = waiting ? "키를 누르세요…" : cb.code ? keyName(cb.code) : "키 정하기";
+          kb.onclick = () => startCap({ combo: idx }, kb);
+          row.appendChild(kb);
+          const eq = document.createElement("span"); eq.className = "eq"; eq.textContent = "→ 동시에:"; row.appendChild(eq);
+          for (const k of DS_BTNS) {
+            const chip = document.createElement("button");
+            chip.className = "chip" + (cb.keys.includes(k) ? " sel" : "");
+            chip.textContent = DS_SHORT[k];
+            chip.onclick = () => {
+              const cs = clone(getCombos()); const c = cs[idx];
+              c.keys = c.keys.includes(k) ? c.keys.filter((v) => v !== k) : c.keys.concat(k);
+              saveBinds(getBinds(), cs); renderKeycfg();
+            };
+            row.appendChild(chip);
+          }
+          const del = document.createElement("button"); del.className = "chip del"; del.textContent = "삭제";
+          del.onclick = () => { const cs = clone(getCombos()); cs.splice(idx, 1); saveBinds(getBinds(), cs); cap = null; renderKeycfg(); };
+          row.appendChild(del);
+          box.appendChild(row);
+        });
+        renderTest();
+      }
+      function renderTest() {
+        const m = maskOf(testPressed);
+        const box = $("kcTest"); box.innerHTML = "";
+        for (const k of DS_BTNS) {
+          const s = document.createElement("span"); s.className = "chip" + (m & (1 << KEY[k]) ? " lit" : ""); s.textContent = DS_SHORT[k]; box.appendChild(s);
+        }
+        for (const [act, label] of [["ff", "빨리 감기"], ["swap", "화면 바꾸기"], ["layout", "배치"], ["full", "전체 화면"]]) {
+          const s = document.createElement("span"); s.className = "chip" + (hasAct(testPressed, act) ? " lit" : ""); s.textContent = label; box.appendChild(s);
+        }
+        const names = [...testPressed].map(keyName).join(" + ");
+        $("kcTestKeys").textContent = names ? "누르는 중: " + names : "키보드를 눌러 보세요. 눌린 버튼이 주황색으로 켜져요.";
+      }
+      // capture + test listeners run before the game's own key handling
+      addEventListener("keydown", (e) => {
+        if ($("keycfg").hidden) return;
+        if (cap) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (e.code === "Escape") { cap = null; renderKeycfg(); return; }
+          const b = getBinds(), combos = clone(getCombos());
+          const owner = ownerOf(e.code, b, combos);
+          takeKey(e.code, b, combos);
+          let mine;
+          if (cap.combo !== undefined) { combos[cap.combo].code = e.code; mine = "조합 키 " + (cap.combo + 1); }
+          else { const list = b[cap.act]; if (cap.slot < list.length) list[cap.slot] = e.code; else list.push(e.code); mine = ACT_LABEL[cap.act]; }
+          if (!b.menu.length) b.menu = ["Escape"];
+          saveBinds(b, combos);
+          if (owner && owner !== mine) toast(`'${keyName(e.code)}' 키를 ${owner}에서 ${mine}(으)로 옮겼어요.`, 2600);
+          if (isMac && /^Control/.test(e.code)) toast("맥에서는 Ctrl+방향키가 화면 전환 단축키라 같이 누르면 게임 대신 맥이 반응할 수 있어요.", 4000);
+          if (/^Meta/.test(e.code)) toast("⌘/Win 키는 다른 키와 함께 누르면 컴퓨터 단축키가 먼저 반응할 수 있어요.", 3500);
+          swallowUp = e.code; cap = null; renderKeycfg();
+          return;
+        }
+        if (e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(); return; }
+        if (codeMap.has(e.code)) e.preventDefault();
+        testPressed.add(e.code); renderTest();
       }, true);
-      $("keysReset").onclick = () => { settings.binds = null; saveSettings(); capturing = null; renderKeys(); updateKeyGuide(); };
+      addEventListener("keyup", (e) => {
+        if (swallowUp === e.code) { swallowUp = null; e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if ($("keycfg").hidden) return;
+        testPressed.delete(e.code); renderTest();
+      }, true);
+      $("kcPresets").innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button data-p="${k}">${p.label}</button>`).join("");
+      $("kcPresets").onclick = (e) => {
+        const btn = e.target.closest("button"); if (!btn) return;
+        saveBinds(clone(PRESETS[btn.dataset.p].binds));
+        cap = null; renderKeycfg(); toast(PRESETS[btn.dataset.p].label + " 으로 바꿨어요.");
+        btn.blur();
+      };
+      $("kcAddCombo").onclick = (e) => { const cs = clone(getCombos()); cs.push({ code: "", keys: [] }); saveBinds(getBinds(), cs); startCap({ combo: cs.length - 1 }, e.target); };
+      $("kcReset").onclick = () => { if (!confirm("키 설정과 조합 키를 모두 기본값으로 돌릴까요?")) return; settings.binds2 = null; settings.binds = null; settings.combos = []; saveSettings(); rebuildKeys(); cap = null; renderKeycfg(); };
+      $("kcClose").onclick = () => closeMenu();
+      $("openKeys").onclick = openKeys;
+      $("homeKeys").onclick = openKeys;
+      $("deskGear").onclick = () => openMenu();
+
       function toggleFull() {
         const d = document;
         if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
@@ -1046,42 +1265,26 @@
       }
       $("goFull").onclick = toggleFull;
       const LAYOUTS = [["focus", "큰 화면 + 옆 화면"], ["side", "나란히"], ["stack", "위아래"]];
-      function deskKey(e) {
-        const b = binds();
-        let act = null;
-        for (const k in b) if (b[k] === e.code) { act = k; break; }
-        if (!act) return;
-        e.preventDefault();
-        const down = e.type === "keydown";
-        if (KEY[act] !== undefined) { if (down) kbKeys |= 1 << KEY[act]; else kbKeys &= ~(1 << KEY[act]); return; }
-        if (act === "ff") {
-          const was = speed; speed = down ? 3 : 1;
-          if (!down && was > 1 && audioNode) audioNode.port.postMessage("flush");
-          return;
-        }
-        if (!down || e.repeat) return;
-        if (act === "swap") { swap = !swap; settings.bigScreen = swap ? "1" : "0"; saveSettings(); layout(); }
-        else if (act === "layout") {
-          const i = (LAYOUTS.findIndex((x) => x[0] === settings.deskLayout) + 1) % LAYOUTS.length;
-          settings.deskLayout = LAYOUTS[i][0]; saveSettings(); layout(); toast("화면 배치: " + LAYOUTS[i][1]);
-        } else if (act === "full") toggleFull();
-      }
       function updateKeyGuide() {
         const g = $("keyguide"); if (!g) return;
-        const b = binds(), n = (a) => keyName(b[a]);
+        const b = getBinds(), n = (a) => (b[a] || []).slice(0, 2).map(keyName).join(" / ") || "—";
         const rows = [
-          [`${n("left")} ${n("right")} ${n("up")} ${n("down")}`, "이동"], [n("a"), "공격 (A)"], [n("b"), "점프 (B)"],
-          [n("y"), "Y"], [n("x"), "X"], [n("l"), "L"], [n("r"), "R"], [n("start"), "START"], [n("select"), "SELECT"],
-          [n("ff"), "빨리 감기"], [n("swap"), "화면 바꾸기"], [n("layout"), "배치 바꾸기"], [n("full"), "전체 화면"], ["Esc", "설정"],
+          [b.left[0] === "ArrowLeft" && b.right[0] === "ArrowRight" && b.up[0] === "ArrowUp" && b.down[0] === "ArrowDown" ? "← → ↑ ↓" : `${n("left")} ${n("right")} ${n("up")} ${n("down")}`, "이동"],
+          [n("a"), "공격 (A)"], [n("b"), "점프 (B)"], [n("y"), "Y"], [n("x"), "X"], [n("l"), "L"], [n("r"), "R"],
+          [n("start"), "START"], [n("select"), "SELECT"], [n("ff"), "빨리 감기"], [n("swap"), "화면 바꾸기"], [n("layout"), "배치 바꾸기"],
+          [n("full"), "전체 화면"], [n("menu"), "설정"],
         ];
+        for (const cb of getCombos()) if (cb.code && cb.keys.length) rows.push([keyName(cb.code), cb.keys.map((k) => DS_SHORT[k]).join("+")]);
         g.innerHTML = `<div class="t">조작 키</div><div class="kg">` + rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("") +
-          `</div><div style="margin-top:6px;color:#8b8d99">아래 화면은 마우스로 클릭</div>`;
+          `</div><div style="margin-top:6px;color:#8b8d99">아래 화면은 마우스로 클릭 · 키 바꾸기: 설정 → 키 설정</div>`;
       }
+      rebuildKeys();
 
       // ---- wide layouts ----
       function layoutDesk() {
         pad.style.display = "none";
         for (const c of scr) c.style.display = "none";
+        $("deskGear").style.display = started ? "block" : "none";
         const W = innerWidth, H = innerHeight, m = Math.round(Math.min(W, H) * 0.014) + 6;
         const lay = settings.deskLayout;
         let big, small, guide = null;
@@ -1109,7 +1312,7 @@
         rects.pip = -1;
         const g = $("keyguide");
         updateKeyGuide();
-        if (guide && started && H - guide.y > 250) { g.style.display = "block"; g.style.left = guide.x + "px"; g.style.top = guide.y + "px"; g.style.width = guide.w + "px"; }
+        if (guide && started && H - guide.y > 200) { g.style.display = "block"; g.style.left = guide.x + "px"; g.style.top = guide.y + "px"; g.style.width = guide.w + "px"; }
         else g.style.display = "none";
         const main = lay === "focus" ? big : rects.s0;
         $("hud").style.left = (main.x + 6) + "px"; $("hud").style.top = (main.y + 6) + "px";
