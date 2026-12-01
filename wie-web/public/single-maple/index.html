@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="싱글메이플">
+<title>싱글메이플 Flash V076</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e0f14;color:#ddd;font-family:system-ui,"Malgun Gothic",sans-serif}
+  #wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;gap:10px;padding:10px;box-sizing:border-box}
+  #stage{width:min(100vw - 20px,calc((100vh - 70px) * 4 / 3));aspect-ratio:4/3;background:#000;border:1px solid #333}
+  #stage ruffle-player{width:100%;height:100%}
+  .bar{display:flex;gap:8px;align-items:center;font-size:13px;flex-wrap:wrap;justify-content:center}
+  button{background:#2a2d3a;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 12px;cursor:pointer}
+  button:hover{background:#383c4f}
+  #msg{opacity:.7}
+
+  html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+  #stage{position:relative}
+  #pad{display:none;position:fixed;inset:0;pointer-events:none;z-index:10}
+  body.touch #pad{display:block}
+  #pad .grp{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px;pointer-events:none}
+  #dpad{left:calc(14px + env(safe-area-inset-left));grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
+  #acts{right:calc(14px + env(safe-area-inset-right));grid-template-columns:repeat(4,54px)}
+  .k{pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;
+     background:rgba(30,34,50,.55);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:0;
+     -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .k.on{background:rgba(255,190,60,.8);color:#000}
+  .k small{display:block;font-size:10px;font-weight:400;opacity:.85}
+  @media (orientation:portrait){
+    #stage{width:100vw !important;border:0}
+    #wrap{justify-content:flex-start;padding:0}
+    #pad .grp{bottom:calc(14px + env(safe-area-inset-bottom))}
+    #acts{grid-template-columns:repeat(3,54px)}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage"></div>
+  <div id="pad">
+  <div id="dpad" class="grp"></div>
+  <div id="acts" class="grp"></div>
+</div>
+<div class="bar">
+    <button id="fs">전체화면</button>
+    <button id="rl">다시 시작</button>
+    <span id="msg">화면을 한 번 클릭한 뒤 키보드로 조작하세요.</span>
+  </div>
+</div>
+<script>
+  window.RufflePlayer = window.RufflePlayer || {};
+  window.RufflePlayer.config = {
+    autoplay: "auto",
+    unmuteOverlay: "hidden",
+    letterbox: "on",
+    contextMenu: "off",
+    quality: "high",
+    warnOnUnsupportedContent: false
+  };
+</script>
+<script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
+<script>
+  const stage = document.getElementById('stage'), msg = document.getElementById('msg');
+  let player;
+  function start(){
+    stage.innerHTML = '';
+    const ruffle = window.RufflePlayer.newest();
+    player = ruffle.createPlayer();
+    stage.appendChild(player); window.__player = player;
+    player.load("game.swf").catch(e => {
+      msg.textContent = '불러오기 실패: 인터넷 연결 확인, 그리고 파일을 더블클릭이 아니라 웹서버(실행.bat 또는 GitHub Pages)로 여세요.';
+      console.error(e);
+    });
+  }
+  window.addEventListener('load', start);
+  document.getElementById('rl').onclick = start;
+  document.getElementById('fs').onclick = () => stage.requestFullscreen && stage.requestFullscreen();
+</script>
+
+<script>
+// ===== 터치(아이폰) 가상 키패드 =====
+const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+const KEYS = {ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,Space:32,KeyZ:90,KeyX:88,KeyC:67,KeyA:65,KeyS:83,KeyE:69,KeyH:72,KeyG:71,KeyP:80,KeyL:76,Insert:45,Enter:13,Escape:27};
+const KEYCH = {Space:' ',Insert:'Insert',Enter:'Enter',Escape:'Escape'};
+function fire(type, code){
+  const ch = KEYCH[code] || (code.startsWith('Key') ? code.slice(3).toLowerCase() : code);
+  const t = (window.__player || document.querySelector('ruffle-player'));
+  const mk = () => { const e = new KeyboardEvent(type,{key:ch,code,bubbles:true,cancelable:true});
+    Object.defineProperty(e,'keyCode',{get:()=>KEYS[code]}); Object.defineProperty(e,'which',{get:()=>KEYS[code]}); return e; };
+  (t||document).dispatchEvent(mk());
+}
+function mkBtn(parent, label, code, col, row, sub){
+  const b = document.createElement('button'); b.className='k'; b.innerHTML = sub? label+'<small>'+sub+'</small>' : label;
+  if (col) b.style.gridColumn = col; if (row) b.style.gridRow = row;
+  const held = new Set();
+  const down = e => { e.preventDefault(); if (held.has(e.pointerId)) return; held.add(e.pointerId); b.setPointerCapture(e.pointerId); b.classList.add('on'); fire('keydown', code); };
+  const up = e => { e.preventDefault(); if (!held.delete(e.pointerId)) return; if (!held.size){ b.classList.remove('on'); fire('keyup', code);} };
+  b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  b.addEventListener('contextmenu', e=>e.preventDefault());
+  parent.appendChild(b); return b;
+}
+const dp = document.getElementById('dpad');
+mkBtn(dp,'▲','ArrowUp',2,1); mkBtn(dp,'◀','ArrowLeft',1,2); mkBtn(dp,'▶','ArrowRight',3,2); mkBtn(dp,'▼','ArrowDown',2,3);
+const ac = document.getElementById('acts');
+[['점프','Space','스페이스'],['공격','KeyX','X'],['줍기','KeyZ','Z'],['드래곤','KeyC','C'],
+ ['폭풍','KeyA','A'],['피닉스','KeyP','P'],['홀리','KeyH','H'],['샤프','KeyE','E'],
+ ['스트','KeyS','S'],['햄','KeyG','G'],['화살비','Insert','Ins'],['집중','KeyL','L']].forEach(([l,c,s])=>mkBtn(ac,l,c,0,0,s));
+// 화면 터치가 플레이어에 포커스를 주도록
+document.getElementById('stage').addEventListener('pointerdown',()=>{const p=document.querySelector('ruffle-player'); p&&p.focus&&p.focus();});
+// 아이폰 전체화면(Safari는 요소 전체화면 미지원) -> 숨김
+if (!document.documentElement.requestFullscreen && !document.getElementById('stage').webkitRequestFullscreen) document.getElementById('fs').style.display='none';
+</script>
+</body>
+</html>
