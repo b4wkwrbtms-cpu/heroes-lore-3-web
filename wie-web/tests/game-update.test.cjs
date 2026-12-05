@@ -94,7 +94,7 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   assert.equal(read(narrow["binary.mod"], 0x253dc), 0xe027, "a failed refine only fails");
   assert.equal(read(narrow["binary.mod"], 0x4057a), 0x061b, "240 wide: popup unchanged");
   assert.equal(Buffer.from(narrow["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a020f0);
-  assert.equal(Buffer.from(narrow["res/dat/enemy_dat"]).readUInt16LE(2 + 3 + 4 + 1 + 2), 302, "experience doubled");
+  assert.equal(Buffer.from(narrow["res/dat/enemy_dat"]).readUInt16LE(2 + 3 + 4 + 1 + 2), 453, "experience tripled");
   const table = Buffer.from(narrow["res/skill/s6_dat"]), cooldown = 2 + 3 + 2 + 4, size = 15 + 2;
   assert.deepEqual([table[cooldown], table.readUInt16LE(cooldown + 3)], [0, 0x7fff], "a buff: no cooldown, lasting");
   assert.deepEqual([table[size + cooldown], table.readUInt16LE(size + cooldown + 3)], [0, 0], "a toggle: no cooldown");

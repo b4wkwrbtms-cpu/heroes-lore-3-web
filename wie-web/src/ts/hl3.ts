@@ -112,7 +112,7 @@ export const bagBase = (api: CheatApi): number => {
 };
 
 /** Address of bag record `slot` (bag = slot / 16, position = slot % 16). */
-const recordAddress = (base: number, slot: number): number =>
+export const recordAddress = (base: number, slot: number): number =>
   base + Math.floor(slot / HL3.BAG_SLOTS) * HL3.BAG_STRIDE + (slot % HL3.BAG_SLOTS) * HL3.RECORD;
 
 export const readBag = (api: CheatApi): BagEntry[] => {

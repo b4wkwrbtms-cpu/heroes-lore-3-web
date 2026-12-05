@@ -7,6 +7,7 @@ import { getCheatPanel } from "./cheats";
 import { loadGamePreference } from "./game_preferences";
 import { isHeroesLore3 } from "./hl3";
 import { Hl3MagicCircles } from "./hl3_circles";
+import { Hl3BossRewards } from "./hl3_boss_rewards";
 import { Hl3ComboTiming } from "./hl3_combo";
 import { Hl3Feedback } from "./hl3_feedback";
 import { Hl3MotionGame } from "./hl3_motion";
@@ -181,6 +182,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   let session: PlayerSession | undefined;
   let motion: { dispose(): void } | undefined;
   let combo: Hl3ComboTiming | undefined;
+  let bossRewards: Hl3BossRewards | undefined;
   let numbers: Hl3DamageNumbers | undefined;
   let circles: Hl3MagicCircles | undefined;
   let preparing = true;
@@ -210,6 +212,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
     feedback?.dispose();
     motion?.dispose();
     combo = undefined;
+    bossRewards = undefined;
     numbers = undefined;
     circles = undefined;
     slotIcons?.dispose();
@@ -709,6 +712,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         if (!preparing && !suspended) {
           feedback?.sample(session?.cheats);
           combo?.sample(performance.now());
+          bossRewards?.sample();
           numbers?.sample(session?.cheats, performance.now());
           circles?.sample(session?.cheats);
           slotIcons?.update();
@@ -747,6 +751,16 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
     session = started;
     if (started?.guest && isHeroesLore3(app.id)) motion = new InBetweenFrames(started, gameCanvas, new Hl3MotionGame(), app.id);
     if (started && isHeroesLore3(app.id)) combo = new Hl3ComboTiming(started);
+    // 영웅서기3 on a computer: a story boss's defeat puts the best gear for the hero's level into the bag.
+    if (started?.guest && computer && isHeroesLore3(app.id)) {
+      bossRewards = new Hl3BossRewards(started, message => {
+        if (ending) return;
+        clearTimeout(warningTimer);
+        playerWarning.textContent = message;
+        playerWarning.hidden = false;
+        warningTimer = setTimeout(() => { playerWarning.hidden = true; }, 5000);
+      });
+    }
     if (started && isHeroesLore3(app.id)) numbers = new Hl3DamageNumbers();
     if (started && isHeroesLore3(app.id)) circles = new Hl3MagicCircles();
     questGuide?.attach(started);

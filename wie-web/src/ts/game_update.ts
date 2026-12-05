@@ -84,9 +84,9 @@ const COMPUTER_RULES: readonly ThumbPatch[] = [
   // Level-up: stat points 4 → 6 a level (the game keeps at most 276 unspent; now 510).
   [0x4d6d6, 0x2004, 0x2006],
   [0x4d628, 0x238a, 0x23ff],
-  // Level-up: a skill point every level (not only up to 20 and on even levels after), 1 → 3 (at most 44 kept; now 255).
+  // Level-up: a skill point every level (not only up to 20 and on even levels after), 1 → 10 (at most 44 kept; now 255).
   [0x4d6f4, 0xdd02, 0xe002],
-  [0x4d6fc, 0x2001, 0x2003],
+  [0x4d6fc, 0x2001, 0x200a],
   [0x4d664, 0x2c2c, 0x2cff],
   [0x4d668, 0x232c, 0x23ff],
   // Refining: a failure only fails; the item is never destroyed or reset to +0.
@@ -113,14 +113,14 @@ const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
   }
 };
 
-/** Enemy tables ([u16 length][record]…): each record's experience (after the name, level, kind and HP) doubled. */
-const doubleExperience = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+/** Enemy tables ([u16 length][record]…): each record's experience (after the name, level, kind and HP) tripled. */
+const tripleExperience = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
   const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
     const length = view.getUint16(at, true), record = at + 2;
     const exp = record + 1 + next[record] + 4 + 1 + 2;
-    if (exp + 2 <= record + length) view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 2), true);
+    if (exp + 2 <= record + length) view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 3), true);
     at = record + length;
   }
   return next;
@@ -149,7 +149,7 @@ const lastingBuffs = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
 
 /**
  * 영웅서기 3 on a computer, for this session only (the stored archive is unchanged): its own rules (see
- * COMPUTER_RULES; experience from monsters doubled; buffs without cooldown, lasting), and optionally a wider screen.
+ * COMPUTER_RULES; experience from monsters tripled; buffs without cooldown, lasting), and optionally a wider screen.
  * The game draws to the size its startup code asks the platform for (binary.mod's first ARM instructions: width 240,
  * then height 320) and lays out its field, windows and dialogs from the screen it gets, so asking for a wider screen
  * shows more of the map. `width` is a multiple of 4 from 240 to 1020 (an ARM immediate). Another game or binary stays
@@ -174,7 +174,7 @@ export function computerGameArchive(appId: string, archive: Uint8Array, width = 
     applyThumb(next, WIDE_SCREEN_FIXES);
   }
   files["binary.mod"] = next;
-  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = doubleExperience(files[name]);
+  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = tripleExperience(files[name]);
   for (const name of Object.keys(files)) if (/^res\/skill\/s\d+_dat$/.test(name)) files[name] = lastingBuffs(files[name]);
   return repack(outer, files, 1);
 }
