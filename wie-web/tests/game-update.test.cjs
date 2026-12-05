@@ -85,7 +85,7 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   thumb(0x253dc, 0xdc27); // refine failure: destroy or reset
   thumb(0x4057a, 0x061b); // popup x kept in a byte
   const name = Buffer.from([2, 0xb0, 0xa1]);
-  const record = Buffer.concat([name, Buffer.from([15, 0, 0, 0, 1, 0x81, 0x03, 151, 0, 9])]);
+  const record = Buffer.concat([name, Buffer.from([15, 0, 0, 0, 1, 0x81, 0x03, 151, 0, 50, 0, 40, 0, 1, 2, 3, 4, 40, 0, 1, 0xff])]);
   const enemy = Buffer.concat([Buffer.from([record.length, 0]), record]);
   const skillRecord = (kind, cooldown, duration) => {
     const body = Buffer.concat([Buffer.from([2, 0xb0, 0xa1, kind, 0, 0x2c, 1, 0, 0, cooldown, 0, 0]), Buffer.from([duration & 0xff, duration >> 8, 7])]);
@@ -108,7 +108,9 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   assert.deepEqual([read(mod, 0x4f3e4), read(mod, 0x4f3e6)], [0xf010, 0xfedc], "bl 0x601a0");
   assert.equal(read(narrow["binary.mod"], 0x4057a), 0x061b, "240 wide: popup unchanged");
   assert.equal(Buffer.from(narrow["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a020f0);
-  assert.equal(Buffer.from(narrow["res/dat/enemy_dat"]).readUInt16LE(2 + 3 + 4 + 1 + 2), 453, "experience tripled");
+  const enemyOut = Buffer.from(narrow["res/dat/enemy_dat"]);
+  assert.equal(enemyOut.readUInt16LE(2 + 3 + 4 + 1 + 2), 151, "attack unchanged");
+  assert.equal(enemyOut.readUInt16LE(2 + 3 + 17), 120, "experience tripled");
   const table = Buffer.from(narrow["res/skill/s6_dat"]), cooldown = 2 + 3 + 2 + 4, size = 15 + 2;
   assert.deepEqual([table[cooldown], table.readUInt16LE(cooldown + 3)], [0, 0x7fff], "a buff: no cooldown, lasting");
   assert.deepEqual([table[size + cooldown], table.readUInt16LE(size + cooldown + 3)], [0, 0], "a toggle: no cooldown");

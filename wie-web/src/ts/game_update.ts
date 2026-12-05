@@ -179,13 +179,17 @@ const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
   }
 };
 
-/** Enemy tables ([u16 length][record]…): each record's experience (after the name, level, kind and HP) tripled. */
+/**
+ * Enemy tables ([u16 length][record]…, record = [u8 length]name, u32 level, u8 kind, u16 HP, u16 attack, u16 defence,
+ * u16 special defence, 4 bytes, u16 experience, …): each record's experience tripled. The game gives for a kill this
+ * value × (13 × level + 130) × (10 + 2 × level difference) ÷ 100 (0x4d388); the attack before it is left alone.
+ */
 const tripleExperience = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
   const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
     const length = view.getUint16(at, true), record = at + 2;
-    const exp = record + 1 + next[record] + 4 + 1 + 2;
+    const exp = record + 1 + next[record] + 4 + 1 + 2 + 2 + 2 + 2 + 4;
     if (exp + 2 <= record + length) view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 3), true);
     at = record + length;
   }
