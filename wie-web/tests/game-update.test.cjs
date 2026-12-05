@@ -71,10 +71,17 @@ test("the four actual released archives all produce the verified native patch", 
 
 test("the computer edition changes 영웅서기 3's rules and screen width only in the session's copy", () => {
   const edition = load("computerGameArchive");
-  const binary = Buffer.alloc(0x4e000);
+  const binary = Buffer.alloc(0x60000);
   binary.writeUInt32LE(0xe3a020f0, 0x34 + 0x18); // mov r2, #240
   const thumb = (address, value) => binary.writeUInt16LE(value, 0x34 + address - 0x1000);
   thumb(0x4d6d6, 0x2004); // stat points 4
+  thumb(0x2379a, 0x2b09); // the smith refuses from +10
+  thumb(0x4f3e4, 0xf7f9); thumb(0x4f3e6, 0xfe0c); // bl 0x49000 after the options are added
+  // Section headers (40 bytes each): .text, and the update's own code at 0x60000 (16 bytes at 0x5ff80).
+  binary.writeUInt32LE(0x5ff00, 0x20); binary.writeUInt16LE(40, 0x2e); binary.writeUInt16LE(2, 0x30);
+  binary.writeUInt32LE(0x1000, 0x5ff00 + 0x0c);
+  binary.writeUInt32LE(0x60000, 0x5ff28 + 0x0c); binary.writeUInt32LE(0x5ff80, 0x5ff28 + 0x10); binary.writeUInt32LE(16, 0x5ff28 + 0x14);
+  binary.write("its own 16 bytes", 0x5ff80, 16);
   thumb(0x253dc, 0xdc27); // refine failure: destroy or reset
   thumb(0x4057a, 0x061b); // popup x kept in a byte
   const name = Buffer.from([2, 0xb0, 0xa1]);
@@ -92,6 +99,13 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   const narrow = files(240), wide = files(568);
   assert.equal(read(narrow["binary.mod"], 0x4d6d6), 0x2006, "6 stat points a level");
   assert.equal(read(narrow["binary.mod"], 0x253dc), 0xe027, "a failed refine only fails");
+  assert.equal(read(narrow["binary.mod"], 0x2379a), 0x2b62, "refining up to +99");
+  // The refine bonus: the code section moves to the end of the file with the hook after its own bytes.
+  const mod = Buffer.from(narrow["binary.mod"]), section = 0x5ff28;
+  assert.deepEqual([mod.readUInt32LE(section + 0x10), mod.readUInt32LE(section + 0x14)], [0x60000, 0x1a0 + 180]);
+  assert.equal(mod.toString("latin1", 0x60000, 0x60010), "its own 16 bytes");
+  assert.equal(mod.readUInt16LE(0x60000 + 0x1a0), 0xb5f1, "push {r0, r4-r7, lr}");
+  assert.deepEqual([read(mod, 0x4f3e4), read(mod, 0x4f3e6)], [0xf010, 0xfedc], "bl 0x601a0");
   assert.equal(read(narrow["binary.mod"], 0x4057a), 0x061b, "240 wide: popup unchanged");
   assert.equal(Buffer.from(narrow["binary.mod"]).readUInt32LE(0x34 + 0x18), 0xe3a020f0);
   assert.equal(Buffer.from(narrow["res/dat/enemy_dat"]).readUInt16LE(2 + 3 + 4 + 1 + 2), 453, "experience tripled");

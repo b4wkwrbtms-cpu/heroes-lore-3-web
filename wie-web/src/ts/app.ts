@@ -722,6 +722,13 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         break;
       case "ready":
         if (preparing) recordPageView(app.title);
+        // 영웅서기3 on a computer: say that its rules are on (its level-up gives 10 skill points only then).
+        if (preparing && computer && isHeroesLore3(app.id) && session?.cheats?.read(0x4d6fc, 2, false) === 0x200a) {
+          clearTimeout(warningTimer);
+          playerWarning.textContent = "컴퓨터판 규칙 적용 중: 경험치 3배, 레벨업 스킬 포인트 10, 제련 +99, 스토리 보스 보상";
+          playerWarning.hidden = false;
+          warningTimer = setTimeout(() => { playerWarning.hidden = true; }, 5000);
+        }
         preparing = false;
         updateControls();
         getCheatPanel().restore(cheatContext);

@@ -91,7 +91,45 @@ const COMPUTER_RULES: readonly ThumbPatch[] = [
   [0x4d668, 0x232c, 0x23ff],
   // Refining: a failure only fails; the item is never destroyed or reset to +0.
   [0x253dc, 0xdc27, 0xe027],
+  // Refining up to +99 (the smith refused from +10, and its windows read 제련도 n/10), and for free (it cost
+  // 300 × (level + 1)² gold, worked out in three places).
+  [0x2379a, 0x2b09, 0x2b62],
+  [0x21594, 0x2b09, 0x2b62],
+  [0x5bf9a, 0x3031, 0x3939],
+  [0x5bfed, 0x3031, 0x3939],
+  [0x211fc, 0x4353, 0x2300],
+  [0x21588, 0x4353, 0x2300],
+  [0x25320, 0x4353, 0x2300],
 ];
+
+/**
+ * Refining also raises options: the stat calculation (0x4f014) adds every worn item's options with the game's own
+ * 0x4ee34(option, value) and then calls 0x49000(character). That call goes to REFINE_BONUS instead, which adds, for
+ * each worn weapon and armour piece (slots 0–8; in the equipment window's comparison, the compared item in its slot),
+ * value × refine level ÷ 16 of each option below, and then calls 0x49000 as before.
+ * Options: 2 HP max %, 3 HP regeneration, 5 physical attack %, 6 special attack %, 7 physical defence %, 8 special
+ * defence %, 9 accuracy, 10 evasion, 11 shield, 12 stun, 13 resistance, 14 SP cost −, 15 SP regeneration, 16 HP drain,
+ * 17 cooldown −, 18 shield ignore.
+ * Weapons: attack 3 %, special attack 3 %, accuracy 2, stun 1, shield ignore 1 a level; HP drain, cooldown and SP cost
+ * a quarter to three eighths. Armour: defences 1 %, evasion, resistance, shield and HP max half, HP and SP regeneration
+ * a quarter a level.
+ * Assembled from src/asm/hl3_refine_bonus.s (llvm-mc -triple=thumbv5te-none-eabi), placed at REFINE_BONUS_AT.
+ */
+const hex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], byte => parseInt(byte, 16));
+const REFINE_BONUS_AT = 0x601a0;
+const REFINE_BONUS = hex(
+  "f1b5041c00251f98002811d01e99a9420ed11d99ff2927d02a1c082a00d102221f4b5a433c23594352181e4bd21803e03c226a431c4bd218"
+  + "a618708c31217756002f11dd0c280fda0ba6042801db0a2800dd0ea63078002806d0717879430911124b98470236f5e70135082dcbddf1bc"
+  + "08bc9e460e4b18470530063009200c101210100411060e060000c046071008100a080d080b08020803040f040000c046c0120000f4040000"
+  + "d802000035ee040001900400",
+);
+/** `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`. */
+const REFINE_BONUS_CALL: readonly ThumbPatch[] = [
+  [0x4f3e4, 0xf7f9, 0xf010],
+  [0x4f3e6, 0xfe0c, 0xfedc],
+];
+/** The section this edition's code is added to: .hl3normal (the update's own code, at 0x60000). */
+const CODE_SECTION = 0x60000;
 
 /**
  * Wider screens: the small menu that opens over the equipment and skill windows (장비장착, 포인트투자) keeps its item
@@ -103,6 +141,34 @@ const WIDE_SCREEN_FIXES: readonly ThumbPatch[] = [
   [0x40588, 0x061b, 0x041b],
   [0x4058c, 0x0e1b, 0x0c1b],
 ];
+
+/**
+ * binary.mod with `code` at `address` in the section at CODE_SECTION: the section's bytes move to the end of the file,
+ * followed by the code, and its header says so (the platform loads each section from its header). Undefined when the
+ * section is not there or already reaches `address`.
+ */
+const withCode = (binary: Uint8Array, address: number, code: Uint8Array): Uint8Array<ArrayBuffer> | undefined => {
+  if (binary.length < 0x34) return undefined;
+  const view = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
+  const headers = view.getUint32(0x20, true), size = view.getUint16(0x2e, true), count = view.getUint16(0x30, true);
+  for (let i = 0; i < count; i++) {
+    const header = headers + i * size;
+    if (header + 0x18 > binary.length || view.getUint32(header + 0x0c, true) !== CODE_SECTION) continue;
+    const offset = view.getUint32(header + 0x10, true), length = view.getUint32(header + 0x14, true);
+    const start = address - CODE_SECTION;
+    if (length > start || offset + length > binary.length) return undefined;
+    const end = (binary.length + 3) & ~3;
+    const next = new Uint8Array(end + start + code.length);
+    next.set(binary);
+    next.set(binary.subarray(offset, offset + length), end);
+    next.set(code, end + start);
+    const edited = new DataView(next.buffer);
+    edited.setUint32(header + 0x10, end, true);
+    edited.setUint32(header + 0x14, start + code.length, true);
+    return next;
+  }
+  return undefined;
+};
 
 const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
   const view = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
@@ -166,8 +232,9 @@ export function computerGameArchive(appId: string, archive: Uint8Array, width = 
   const at = 0x34 + 0x18;
   if (!binary || binary.length < at + 4) return archive;
   if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
-  const next = binary.slice();
+  const next = withCode(binary, REFINE_BONUS_AT, REFINE_BONUS) ?? binary.slice();
   applyThumb(next, COMPUTER_RULES);
+  if (next.length > binary.length) applyThumb(next, REFINE_BONUS_CALL);
   if (width !== 240) {
     // mov r2, #width: an 8-bit value rotated right by twice the 4-bit field (width / 4, rotated right by 30).
     new DataView(next.buffer).setUint32(at, 0xe3a02f00 | (width >> 2), true);
