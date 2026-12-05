@@ -244,3 +244,23 @@ test("in-between frames: off with the setting, while the guest is busy, and for 
   assert.equal(m.read(0x100, 1), 30, "memory is put back even then");
   assert.equal(gameFrame(192, 60), false, "the game's own frames from here on");
 });
+
+test("in-between frames: stop for a while when the display drops frames for them, rather than skip unevenly", () => {
+  const p = player(), m = memory();
+  const session = { cheats: m.api, guest: { idle: () => true, call: () => 0 } };
+  new p.InBetweenFrames(session, p.screen, mover(m, p.screen), "PD119037");
+  let x = 0, t = 0;
+  const gameFrame = () => (m.write(0x100, x += 30, 1), session.display(true, t));
+  // 60 Hz with a game frame every third display frame: in-between frames on.
+  for (let i = 0; i < 12; i++) { t += 16; i % 3 ? session.display(false, t) : gameFrame(); }
+  t += 16;
+  assert.equal(gameFrame(), true, "smooth");
+  // Now each display frame comes far too late: dropped while drawing in-between frames.
+  for (let i = 0; i < 4; i++) { t += 60; session.display(false, t); }
+  t += 16;
+  assert.equal(gameFrame(), false, "the game's own frames for a while");
+  t += 5000;
+  for (let i = 0; i < 3; i++) { t += 16; i % 3 ? session.display(false, t) : gameFrame(); }
+  t += 16;
+  assert.equal(gameFrame(), true, "tried again later");
+});

@@ -6,9 +6,11 @@ import { HL3, isHeroesLore3Binary } from "./hl3";
  *
  * The hero is drawn from layers of pictures (see hl3_motion.ts); the weapon's are on layer 5 (layer 9 for class 2,
  * 0x1ba98). A layer is an array of 16-byte entries (u16 width, height, two anchor values, the picture's data and its
- * colours), ended by a zero width. The data starts with the colour count, the size and anchors (9 bytes), then the
- * colours as RGB565 and the pixels, two to a byte (high nibble first, 0 transparent); the game draws with its own
- * copy of the colours, 14 of them, at the entry's last pointer, and reads the pixels when it draws.
+ * colours), ended by a zero width; the second anchor value is the number of colours. The data starts with 9 bytes
+ * (a byte, the size and anchors), then the colours as RGB565 and the pixels, two to a byte (high nibble first, 0
+ * transparent); the game draws with its own copy of the colours, up to 14 of them, at the entry's last pointer, and
+ * reads the pixels when it draws. The attack and skill effects are pictures on layer 4 (8 for class 2): they take the
+ * refinement's colour too (effectColours).
  *
  * The copy's colours are shifted towards the refinement's colour and brightened, a band of light runs from the dark
  * shades to the light ones and the brightest one glints now and then. From +6 the transparent pixels next to the
@@ -96,6 +98,27 @@ export const refinedColours = (colours: readonly number[], refine: number, secon
   return out;
 };
 
+/**
+ * The colours of an attack or skill effect picture for a refinement: each shade moves towards the refinement's colour at
+ * the same lightness (dark shades to its deep colour, light ones to its light colour), so the effect keeps its own
+ * shading and pixels, and reads in the weapon's colour.
+ */
+export const effectColours = (colours: readonly number[], refine: number): number[] => {
+  const tier = tierOf(refine);
+  if (tier < 0) return [...colours];
+  const { dark, light } = TIERS[tier];
+  const strength = 0.75 + 0.05 * tier;
+  return colours.map(colour => {
+    const c = rgb(colour), l = luma(c);
+    if (colour === TRANSPARENT || l <= 0.06) return colour;
+    // The refinement's colour for this lightness, brought to exactly this lightness (what is left over goes to white).
+    const hue = mix(dark, light, 0.5 * smooth((l - 0.4) / 0.6));
+    const scaled = hue.map(v => v * l / Math.max(luma(hue), 0.01)) as Rgb;
+    const over = Math.max(0, Math.max(...scaled) - 255) / 255;
+    return rgb565(mix(c, mix(scaled, [255, 255, 255], Math.min(1, over)), strength));
+  });
+};
+
 /** Colours 12 (sparkles) and 13 (outline): the refinement's colour, the outline breathing between dim and bright. */
 export const glowColours = (refine: number, seconds: number): [number, number] => {
   const tier = Math.max(0, tierOf(refine));
@@ -178,25 +201,39 @@ export class Hl3RefineGlow {
       const current = api.dump(address, bytes.length);
       if (current.some((byte, k) => byte !== bytes[k])) api.writeBytes(address, bytes);
     };
-    const layer = (read(HERO_CLASS, 1) << 24 >> 24) === 2 ? 9 : 5;
-    const pictures = read(LAYERS + 4 * layer);
-    if (!heap(pictures)) return;
+    // Class 2 has its weapon and effects on layers 9 and 8 instead of 5 and 4 (0x1ba98).
+    const second = (read(HERO_CLASS, 1) << 24 >> 24) === 2;
     const refine = Math.min(99, this.refine(read));
     const seconds = now / 1000;
+    this.pictures(read, second ? 9 : 5, (width, height, data, copy, count) => {
+      const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
+      put(copy, littleEndian(refinedColours(own, refine, seconds)));
+      // Only a picture with colours 12 and 13 to spare gets the outline and the sparkles (and only whole bytes a row).
+      if (count > SPARKLE || width & 1) return;
+      const pixels = data + 9 + 2 * count;
+      put(pixels, glowPixels(api.dump(pixels, (width * height + 1) >> 1), width, height, refine, Math.floor(seconds / 0.15)));
+      if (tierOf(refine) >= OUTLINE_TIER) put(copy + 2 * SPARKLE, littleEndian(glowColours(refine, seconds)));
+    });
+    this.pictures(read, second ? 8 : 4, (_width, _height, data, copy, count) => {
+      const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
+      put(copy, littleEndian(effectColours(own, refine)));
+    });
+  }
+
+  /**
+   * Each picture of a layer: its size, data, colour copy and colour count (the entry's u16 at +6, which the
+   * data repeats at +7; its first byte is not the count).
+   */
+  private pictures(read: (address: number, width?: number) => number, layer: number,
+    each: (width: number, height: number, data: number, copy: number, count: number) => void): void {
+    const pictures = read(LAYERS + 4 * layer);
+    if (!heap(pictures)) return;
     for (let index = 0; index < MAX_PICTURES; index++) {
       const entry = pictures + ENTRY * index;
       const width = read(entry, 2), height = read(entry + 2, 2);
       if (!width) break;
-      const data = read(entry + 8), copy = read(entry + 12);
-      if (!heap(data) || !heap(copy)) continue;
-      const count = Math.min(MAX_COLOURS, read(data, 1));
-      const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
-      put(copy, littleEndian(refinedColours(own, refine, seconds)));
-      // Only a picture with colours 12 and 13 to spare gets the outline and the sparkles (and only whole bytes a row).
-      if (count > SPARKLE || width & 1) continue;
-      const pixels = data + 9 + 2 * count;
-      put(pixels, glowPixels(api.dump(pixels, (width * height + 1) >> 1), width, height, refine, Math.floor(seconds / 0.15)));
-      if (tierOf(refine) >= OUTLINE_TIER) put(copy + 2 * SPARKLE, littleEndian(glowColours(refine, seconds)));
+      const data = read(entry + 8), copy = read(entry + 12), count = read(entry + 6, 2);
+      if (heap(data) && heap(copy) && count <= MAX_COLOURS) each(width, height, data, copy, count);
     }
   }
 

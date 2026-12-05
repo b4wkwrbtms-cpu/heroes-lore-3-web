@@ -42,8 +42,8 @@ function game(refine) {
   write(0x01503b59, 6); write(EQUIP + 0x22, 6, 2); write(EQUIP + 0x31, refine);
   write(EQUIP + 6 * 60 + 0x22, 5, 2); write(EQUIP + 6 * 60 + 0x31, 99);
   write(STATE + 0x9bdc + 4 * 5, LAYER, 4);
-  write(LAYER, WIDTH, 2); write(LAYER + 2, HEIGHT, 2); write(LAYER + 8, DATA, 4); write(LAYER + 12, COPY, 4);
-  write(DATA, COLOURS.length); write(DATA + 1, WIDTH, 2); write(DATA + 3, HEIGHT, 2);
+  write(LAYER, WIDTH, 2); write(LAYER + 2, HEIGHT, 2); write(LAYER + 6, COLOURS.length, 2); write(LAYER + 8, DATA, 4); write(LAYER + 12, COPY, 4);
+  write(DATA, 11); write(DATA + 1, WIDTH, 2); write(DATA + 3, HEIGHT, 2); write(DATA + 7, COLOURS.length, 2);
   COLOURS.forEach((colour, k) => { write(DATA + 9 + 2 * k, colour, 2); write(COPY + 2 * k, colour, 2); });
   const pixels = DATA + 9 + 2 * COLOURS.length;
   OWN.forEach((value, i) => write(pixels + (i >> 1), read(pixels + (i >> 1)) | (i & 1 ? value : value << 4)));
@@ -91,4 +91,25 @@ test("the brightest refinement sparkles around the weapon, never on it or its ou
     if (pixel(i) === 12) sparkles++;
   }
   assert.ok(sparkles >= 3, `${sparkles} sparkle pixels`);
+});
+
+test("attack and skill effects take the refinement's colour, keeping their shading, and their own colours without it", () => {
+  const { api, write } = game(20);
+  const EFFECT = 0x42300000, EFFECT_DATA = 0x42400000, EFFECT_COPY = 0x42500000;
+  /** Transparent, black, dark, middle and light orange, white. */
+  const FIRE = [0xf81f, 0x0000, 0x6940, 0xdb82, 0xfd85, 0xffdf];
+  write(STATE + 0x9bdc + 4 * 4, EFFECT, 4);
+  write(EFFECT, 4, 2); write(EFFECT + 2, 2, 2); write(EFFECT + 6, FIRE.length, 2);
+  write(EFFECT + 8, EFFECT_DATA, 4); write(EFFECT + 12, EFFECT_COPY, 4);
+  FIRE.forEach((colour, k) => { write(EFFECT_DATA + 9 + 2 * k, colour, 2); write(EFFECT_COPY + 2 * k, colour, 2); });
+  const copy = k => api.read(EFFECT_COPY + 2 * k, 2);
+  const glow = new Hl3RefineGlow();
+  glow.sample(api, 0);
+  assert.deepEqual([copy(0), copy(1)], [0xf81f, 0x0000], "transparent and black kept");
+  const lightness = c => ((c >> 11) & 31) * 2 + ((c >> 5) & 63) + (c & 31);
+  for (const k of [2, 3, 4]) assert.ok((copy(k) & 31) > ((copy(k) >> 11) & 31) / 2, `shade ${k} turned towards the refinement's colour`);
+  assert.ok(lightness(copy(2)) < lightness(copy(3)) && lightness(copy(3)) < lightness(copy(4)), "dark stays dark, light stays light");
+  write(EQUIP + 0x31, 0);
+  glow.sample(api, 0);
+  FIRE.forEach((colour, k) => assert.equal(copy(k), colour, `colour ${k} back`));
 });

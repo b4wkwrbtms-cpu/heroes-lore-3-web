@@ -26,9 +26,12 @@ export interface MotionGame<S> {
 
 /** Display frames are drawn no closer together than this: a 120 Hz screen does not get twice the drawings. */
 const MIN_GAP_MS = 13;
-/** A drawing slower than this gets one in-between frame per game frame; slower than GIVE_UP_MS, none for a while. */
-const SLOW_MS = 9;
-const GIVE_UP_MS = 15;
+/** In-between frames are drawn only while one costs (guest drawing and presenting) under this share of a display frame. */
+const AFFORD = 0.5;
+/** A display frame this many times later than usual was dropped; after DROPS of them in a row-ish, PAUSE_MS without. */
+const LATE = 1.8;
+const DROPS = 3;
+const PAUSE_MS = 4000;
 
 /**
  * In-between frames, the way the 영웅서기5 player has them. The game moves everything in whole steps some 15–20
@@ -53,9 +56,14 @@ export class InBetweenFrames<S> {
   /** In-between frames toward `cur` are being shown; its own picture is held back. */
   private pending = false;
   private lastDrawn = 0;
-  private drawn = 0;
   /** Running average of what one drawing costs, in ms. */
   private cost = 0;
+  /** The display's usual time between frames, the last display frame and the dropped frames lately. */
+  private refresh = 16.7;
+  private lastDisplay = 0;
+  private drops = 0;
+  /** No in-between frames before this time: the device could not keep up with them. */
+  private pausedUntil = 0;
   private enabled: boolean;
   private failed = false;
 
@@ -81,6 +89,7 @@ export class InBetweenFrames<S> {
       this.pending = false;
       return false;
     }
+    this.pace(now);
     try {
       return painted ? this.gameFrame(now, guest, api) : this.pending && this.inBetween(now, guest, api);
     } catch (error) {
@@ -89,6 +98,23 @@ export class InBetweenFrames<S> {
       this.failed = true;
       this.pending = false;
       return false;
+    }
+  }
+
+  /**
+   * Keeps track of the display's frames. One that comes much later than usual while in-between frames are drawn was
+   * dropped (the device, often its graphics, could not finish in time); after a few, in-between frames stop for a
+   * while, since a picture that skips is worse than the game's own steady frames.
+   */
+  private pace(now: number): void {
+    const gap = now - this.lastDisplay;
+    this.lastDisplay = now;
+    if (!(gap > 0) || gap > 250) return;
+    if (gap < this.refresh * 1.5) this.refresh += (gap - this.refresh) * 0.05;
+    this.drops *= 0.97;
+    if (this.pending && gap > this.refresh * LATE && ++this.drops >= DROPS) {
+      this.pausedUntil = now + PAUSE_MS;
+      this.drops = 0;
     }
   }
 
@@ -103,9 +129,10 @@ export class InBetweenFrames<S> {
     this.prev = this.cur;
     this.cur = guest.idle() ? this.game.read(api) : undefined;
     this.lastDrawn = now;
-    this.drawn = 0;
-    this.pending = this.prev !== undefined && this.cur !== undefined && interval < this.period * 3 && this.cost < GIVE_UP_MS
-      && this.held[0].width === this.canvas.width && this.game.place(this.prev, this.cur, 0.5).length > 0;
+    // Either every display frame gets an in-between frame or none does: a few here and there only make the picture uneven.
+    this.pending = this.prev !== undefined && this.cur !== undefined && interval < this.period * 3 && now >= this.pausedUntil
+      && this.cost < this.refresh * AFFORD && this.held[0].width === this.canvas.width
+      && this.game.place(this.prev, this.cur, 0.5).length > 0;
     if (!this.pending) return false;
     this.show(this.held[0]); // the frame before this one: the movement toward this one starts there
     return true;
@@ -114,13 +141,13 @@ export class InBetweenFrames<S> {
   /** A display frame between game frames. Always true: the picture on screen is this class's. */
   private inBetween(now: number, guest: GuestApi, api: CheatApi): boolean {
     const frac = (now - this.arrived) / this.period;
-    // The last stretch belongs to the game's own picture; so does all of it once the guest is busy with its next frame.
-    if (frac >= 0.85) {
+    // Past the game frame's own time its own picture is shown, until the game paints the next one.
+    if (frac >= 1) {
       this.pending = false;
       this.show(this.held[1]);
       return true;
     }
-    if (now - this.lastDrawn < MIN_GAP_MS || (this.cost > SLOW_MS && (this.drawn > 0 || frac < 0.4)) || !guest.idle()) return true;
+    if (now - this.lastDrawn < MIN_GAP_MS || !guest.idle()) return true;
     const writes = this.game.place(this.prev!, this.cur!, frac);
     if (!writes.length) return true;
 
@@ -134,10 +161,9 @@ export class InBetweenFrames<S> {
       this.game.scratch.forEach(([address], index) => api.writeBytes(address, scratch[index]));
       writes.forEach(({ address, width }, index) => api.write(address, width, false, before[index]));
     }
+    presentFrame();
     this.cost += (performance.now() - started - this.cost) * 0.1;
     this.lastDrawn = now;
-    this.drawn++;
-    presentFrame();
     return true;
   }
 
