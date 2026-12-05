@@ -65,6 +65,21 @@ next:
     adds r5, #1
     cmp r5, #8
     ble loop
+    @ SP cost −, HP drain and cooldown − stop at 99 %.
+    adr r6, capped
+cap:
+    ldrb r1, [r6]
+    cmp r1, #0
+    beq done
+    ldrsh r0, [r4, r1]
+    cmp r0, #99
+    ble 2f
+    movs r0, #99
+    strh r0, [r4, r1]
+2:
+    adds r6, #1
+    b cap
+done:
     pop {r0, r4, r5, r6, r7}
     pop {r3}
     mov lr, r3
@@ -72,9 +87,12 @@ next:
     bx r3
     .align 2
 weapon:
-    .byte 5, 48, 6, 48, 9, 32, 12, 16, 18, 16, 16, 4, 17, 6, 14, 6, 0, 0
+    .byte 5, 48, 6, 48, 9, 32, 12, 16, 18, 16, 16, 16, 17, 16, 14, 16, 0, 0
     .align 2
 armour:
     .byte 7, 16, 8, 16, 10, 8, 13, 8, 11, 8, 2, 8, 3, 4, 15, 4, 0, 0
+    .align 2
+capped:
+    .byte 0x6a, 0x6e, 0x70, 0
     .align 2
     .ltorg

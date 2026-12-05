@@ -110,18 +110,18 @@ const COMPUTER_RULES: readonly ThumbPatch[] = [
  * Options: 2 HP max %, 3 HP regeneration, 5 physical attack %, 6 special attack %, 7 physical defence %, 8 special
  * defence %, 9 accuracy, 10 evasion, 11 shield, 12 stun, 13 resistance, 14 SP cost −, 15 SP regeneration, 16 HP drain,
  * 17 cooldown −, 18 shield ignore.
- * Weapons: attack 3 %, special attack 3 %, accuracy 2, stun 1, shield ignore 1 a level; HP drain, cooldown and SP cost
- * a quarter to three eighths. Armour: defences 1 %, evasion, resistance, shield and HP max half, HP and SP regeneration
- * a quarter a level.
+ * Weapons: attack 3 %, special attack 3 %, accuracy 2, stun 1, shield ignore 1, HP drain 1 %, cooldown − 1 %, SP cost
+ * − 1 % a level (the last three stop at 99 % in all). Armour: defences 1 %, evasion, resistance, shield and HP max half,
+ * HP and SP regeneration a quarter a level.
  * Assembled from src/asm/hl3_refine_bonus.s (llvm-mc -triple=thumbv5te-none-eabi), placed at REFINE_BONUS_AT.
  */
 const hex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], byte => parseInt(byte, 16));
 const REFINE_BONUS_AT = 0x601a0;
 const REFINE_BONUS = hex(
-  "f1b5041c00251f98002811d01e99a9420ed11d99ff2927d02a1c082a00d102221f4b5a433c23594352181e4bd21803e03c226a431c4bd218"
-  + "a618708c31217756002f11dd0c280fda0ba6042801db0a2800dd0ea63078002806d0717879430911124b98470236f5e70135082dcbddf1bc"
-  + "08bc9e460e4b18470530063009200c101210100411060e060000c046071008100a080d080b08020803040f040000c046c0120000f4040000"
-  + "d802000035ee040001900400",
+  "f1b5041c00251f98002811d01e99a9420ed11d99ff2927d02a1c082a00d10222264b5a433c2359435218254bd21803e03c226a43234bd218"
+  + "a618708c31217756002f11dd0c280fda11a6042801db0a2800dd14a63078002806d0717879430911194b98470236f5e70135082dcbdd12a6"
+  + "3178002906d0605e632801dd632060520136f5e7f1bc08bc9e46104b1847c0460530063009200c101210101011100e100000c04607100810"
+  + "0a080d080b08020803040f040000c0466a6e7000c0120000f4040000d802000035ee040001900400",
 );
 /** `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`. */
 const REFINE_BONUS_CALL: readonly ThumbPatch[] = [
