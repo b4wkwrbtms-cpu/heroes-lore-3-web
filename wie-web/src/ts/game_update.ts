@@ -91,6 +91,8 @@ const COMPUTER_RULES: readonly ThumbPatch[] = [
   [0x4d668, 0x232c, 0x23ff],
   // Refining: a failure only fails; the item is never destroyed or reset to +0.
   [0x253dc, 0xdc27, 0xe027],
+  // Refining never fails: the smith's roll (success when rand(1, 100) ≤ 80) always succeeds.
+  [0x2535e, 0xdc2a, 0x46c0],
   // Refining up to +99 (the smith refused from +10, and its windows read 제련도 n/10), and for free (it cost
   // 300 × (level + 1)² gold, worked out in three places).
   [0x2379a, 0x2b09, 0x2b62],
@@ -123,10 +125,60 @@ const REFINE_BONUS = hex(
   + "3178002906d0605e632801dd632060520136f5e7f1bc08bc9e46104b1847c0460530063009200c101210101011100e100000c04607100810"
   + "0a080d080b08020803040f040000c0466a6e7000c0120000f4040000d802000035ee040001900400",
 );
-/** `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`. */
-const REFINE_BONUS_CALL: readonly ThumbPatch[] = [
+/**
+ * A refinement raises the level by 1 to 10 at random (at most 99) instead of 1: the refine (0x130d8) calls
+ * REFINE_STEP in place of reading the level and adding 1. Assembled from src/asm/hl3_refine_step.s, placed right
+ * after REFINE_BONUS.
+ */
+const REFINE_STEP = hex("07b501200a21044b98476b7a1b18632b00dd632307bd0000a1bf0100");
+/**
+ * Monsters (story bosses too) 20 times as strong: the damage a monster deals (0x38518) starts from 20 times its attack
+ * (at most 20000), and the damage it takes (0x3863c) takes a twentieth of that from its HP, rounded at random in
+ * proportion, as if it had 20 times the HP (both are 16-bit numbers in the game). The defences are raised in the
+ * tables (computerEnemies, strongBosses). Assembled from src/asm/hl3_monsters_x20.s, placed right after REFINE_STEP:
+ * the attack at 0x6028c, the HP at 0x6029e.
+ */
+const MONSTERS_X20 = hex(
+  "14235a430d4b9a4200dd1a1c00920906704731b50c042414e5176c40641b00201321074b9847001906494843000d6840411b31bc08bc9e46"
+  + "034b1847204e0000a1bf0100cdcc000021860300",
+);
+/**
+ * Skills up to level 20 instead of 5, but for each weapon's combo skill (index 0), whose level is how many hits a
+ * combo can have (its table has hits for 5 levels): the skill point function (0x4fa74) checks the raised level
+ * against 20 (5 for the combo), and above the cap keeps the cap without taking a point, as it did above 5. Passives
+ * are checked against 20 in the function itself (cmp and the cap at 0x4fc98/0x4fc9c). The skill window shows a level
+ * as five boxes; above 5 they count again from 1, in blue for 6-10, violet for 11-15 and gold for 16-20. A skill's
+ * numbers grow with its level by the game's own formulas. Assembled from src/asm/hl3_skill_levels.s, placed right
+ * after MONSTERS_X20: the checks at 0x602d8 and 0x602dc, the boxes at 0x602fa.
+ */
+const SKILL_LEVELS = hex(
+  "0a2000e0182001b41420002f00d10520834202dc01bc70440047031c01bc1048004730b4039c052c0fdd641e0025641f6d1c052cfbda641c"
+  + "0394032d00dd03256d1ead0003a464590494064ca44630bc6047c046ffb45000ff7cc0003cccff00bdfc0400c5150400",
+);
+/**
+ * The calls into the code above: `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`; `ldrb r3, [r5, #9]; adds r3, #1` at
+ * 0x13132 → `bl` REFINE_STEP.
+ */
+const CODE_CALLS: readonly ThumbPatch[] = [
   [0x4f3e4, 0xf7f9, 0xf010],
   [0x4f3e6, 0xfe0c, 0xfedc],
+  [0x13132, 0x7a6b, 0xf04d],
+  [0x13134, 0x3301, 0xf89d],
+  // `lsls r1, r1, #24; str r2, [sp]` at 0x38520 → `bl` the attack; `bl 0x38620` at 0x386d6 → `bl` the HP.
+  [0x38520, 0x0609, 0xf027],
+  [0x38522, 0x9200, 0xfeb4],
+  [0x386d6, 0xf7ff, 0xf027],
+  [0x386d8, 0xffa3, 0xfde2],
+  // `cmp r3, #5; ble` at 0x4faec and 0x4fbb4 → `bl` the checks; passives: `cmp r3, #5` and `movs r3, #5` → 20.
+  [0x4faec, 0x2b05, 0xf010],
+  [0x4faee, 0xdd04, 0xfbf4],
+  [0x4fbb4, 0x2b05, 0xf010],
+  [0x4fbb6, 0xdd0b, 0xfb92],
+  [0x4fc98, 0x2b05, 0x2b14],
+  [0x4fc9c, 0x2305, 0x2314],
+  // The skill window's `bl 0x415c4` at 0x4391a → `bl` the boxes.
+  [0x4391a, 0xf7fd, 0xf01c],
+  [0x4391c, 0xfe53, 0xfcee],
 ];
 /** The section this edition's code is added to: .hl3normal (the update's own code, at 0x60000). */
 const CODE_SECTION = 0x60000;
@@ -182,15 +234,40 @@ const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
 /**
  * Enemy tables ([u16 length][record]…, record = [u8 length]name, u32 level, u8 kind, u16 HP, u16 attack, u16 defence,
  * u16 special defence, 4 bytes, u16 experience, …): each record's experience tripled. The game gives for a kill this
- * value × (13 × level + 130) × (10 + 2 × level difference) ÷ 100 (0x4d388); the attack before it is left alone.
+ * value × (13 × level + 130) × (10 + 2 × level difference) ÷ 100 (0x4d388). With `strong`, the two defences are 20
+ * times as high too (at most 7240; MONSTERS_X20 takes care of HP and attack, which the game keeps in 16 bits).
  */
-const tripleExperience = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+const computerEnemies = (table: Uint8Array, strong: boolean): Uint8Array<ArrayBuffer> => {
   const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
     const length = view.getUint16(at, true), record = at + 2;
-    const exp = record + 1 + next[record] + 4 + 1 + 2 + 2 + 2 + 2 + 4;
-    if (exp + 2 <= record + length) view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 3), true);
+    const defence = record + 1 + next[record] + 4 + 1 + 2 + 2, exp = defence + 2 + 2 + 4;
+    if (exp + 2 <= record + length) {
+      view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 3), true);
+      if (strong) for (const field of [defence, defence + 2]) view.setUint16(field, twentyTimes(view.getUint16(field, true)), true);
+    }
+    at = record + length;
+  }
+  return next;
+};
+
+/** A defence 20 times as high, kept well inside the 16 bits the game subtracts it in. */
+const twentyTimes = (value: number): number => Math.min(30000, value * 20);
+
+/**
+ * Story boss tables (boss_dat: [u16 length][record]…, record = [u8 length]name, u16 level, u16 HP, three u16 attacks,
+ * u16 defence, u16 special defence, …): the two defences 20 times as high.
+ */
+const strongBosses = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+  const next = new Uint8Array(table);
+  const view = new DataView(next.buffer);
+  for (let at = 0; at + 2 <= next.length;) {
+    const length = view.getUint16(at, true), record = at + 2;
+    const defence = record + 1 + next[record] + 2 + 2 + 6;
+    if (defence + 4 <= record + length) {
+      for (const field of [defence, defence + 2]) view.setUint16(field, twentyTimes(view.getUint16(field, true)), true);
+    }
     at = record + length;
   }
   return next;
@@ -236,16 +313,19 @@ export function computerGameArchive(appId: string, archive: Uint8Array, width = 
   const at = 0x34 + 0x18;
   if (!binary || binary.length < at + 4) return archive;
   if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
-  const next = withCode(binary, REFINE_BONUS_AT, REFINE_BONUS) ?? binary.slice();
+  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS])) ?? binary.slice();
   applyThumb(next, COMPUTER_RULES);
-  if (next.length > binary.length) applyThumb(next, REFINE_BONUS_CALL);
+  if (next.length > binary.length) applyThumb(next, CODE_CALLS);
   if (width !== 240) {
     // mov r2, #width: an 8-bit value rotated right by twice the 4-bit field (width / 4, rotated right by 30).
     new DataView(next.buffer).setUint32(at, 0xe3a02f00 | (width >> 2), true);
     applyThumb(next, WIDE_SCREEN_FIXES);
   }
   files["binary.mod"] = next;
-  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = tripleExperience(files[name]);
+  // Monsters and story bosses 20 times as strong only with the code that scales their HP and attack.
+  const strong = next.length > binary.length;
+  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = computerEnemies(files[name], strong);
+  if (strong) for (const name of ["res/boss/boss_dat", "res/boss/bossh_dat"]) if (files[name]) files[name] = strongBosses(files[name]);
   for (const name of Object.keys(files)) if (/^res\/skill\/s\d+_dat$/.test(name)) files[name] = lastingBuffs(files[name]);
   return repack(outer, files, 1);
 }

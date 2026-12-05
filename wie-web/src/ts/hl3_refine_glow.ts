@@ -11,8 +11,8 @@ import { HL3, isHeroesLore3Binary } from "./hl3";
  * copy of the colours, 14 of them, at the entry's last pointer, and reads the pixels when it draws.
  *
  * The copy's colours are shifted towards the refinement's colour and brightened, a band of light runs from the dark
- * shades to the light ones and the brightest one glints now and then. From +10 the transparent pixels next to the
- * weapon become an outline of colour 13 and from +70 a few pixels a little further out sparkle in colour 12: two
+ * shades to the light ones and the brightest one glints now and then. From +6 the transparent pixels next to the
+ * weapon become an outline of colour 13 and from +42 a few pixels a little further out sparkle in colour 12: two
  * colours past the picture's own, which its pixels never use. The game then draws all of it with the weapon, in
  * every pose, turn and overlap, and the HQ display's glow (bright, coloured light) gives it a halo. Everything is
  * made again from the picture's own colours and pixels (without 12 and 13) each time, so a weapon that is no longer
@@ -32,14 +32,18 @@ const CATEGORY = 0x22;
 
 type Rgb = [number, number, number];
 
-/** From this refinement on: the colour of the dark shades and of the light ones, and how far they are taken. */
+/**
+ * From this refinement on: the colour of the dark shades and of the light ones, and how far they are taken. The look
+ * is complete at LAST_LOOK; further refinement only raises the weapon's numbers.
+ */
+const LAST_LOOK = 60;
 const TIERS: readonly { from: number; dark: Rgb; light: Rgb; strength: number }[] = [
   { from: 1, dark: [150, 170, 205], light: [240, 248, 255], strength: 0.3 }, // 은빛
-  { from: 10, dark: [40, 120, 255], light: [170, 235, 255], strength: 0.6 }, // 푸른빛
-  { from: 30, dark: [140, 60, 255], light: [235, 195, 255], strength: 0.66 }, // 보랏빛
-  { from: 50, dark: [235, 40, 55], light: [255, 205, 160], strength: 0.72 }, // 붉은빛
-  { from: 70, dark: [240, 150, 20], light: [255, 240, 165], strength: 0.8 }, // 금빛
-  { from: 90, dark: [255, 170, 30], light: [255, 252, 215], strength: 0.9 }, // 찬란한 금빛
+  { from: 6, dark: [40, 120, 255], light: [170, 235, 255], strength: 0.6 }, // 푸른빛
+  { from: 18, dark: [140, 60, 255], light: [235, 195, 255], strength: 0.66 }, // 보랏빛
+  { from: 30, dark: [235, 40, 55], light: [255, 205, 160], strength: 0.72 }, // 붉은빛
+  { from: 42, dark: [240, 150, 20], light: [255, 240, 165], strength: 0.8 }, // 금빛
+  { from: 54, dark: [255, 170, 30], light: [255, 252, 215], strength: 0.9 }, // 찬란한 금빛
 ];
 
 const heap = (p: number): boolean => p >= HL3.HEAP_LO && p < HL3.HEAP_HI;
@@ -56,7 +60,7 @@ const smooth = (x: number): number => {
 };
 
 /** Which of TIERS a refinement is in; -1 for none. */
-const tierOf = (refine: number): number => TIERS.reduce((found, step, index) => (refine >= step.from ? index : found), -1);
+const tierOf = (refine: number): number => TIERS.reduce((found, step, index) => (Math.min(refine, LAST_LOOK) >= step.from ? index : found), -1);
 /** From this tier the weapon has an outline, and from this one sparkles. */
 const OUTLINE_TIER = 1;
 const SPARKLE_TIER = 4;
@@ -69,8 +73,8 @@ export const refinedColours = (colours: readonly number[], refine: number, secon
   const tier = tierOf(refine);
   if (tier < 0) return [...colours];
   const { from, dark, light } = TIERS[tier];
-  const next = TIERS[tier + 1]?.from ?? 100;
-  const strength = Math.min(1, TIERS[tier].strength + 0.1 * (refine - from) / (next - from));
+  const next = TIERS[tier + 1]?.from ?? LAST_LOOK + 1;
+  const strength = Math.min(1, TIERS[tier].strength + 0.1 * (Math.min(refine, LAST_LOOK) - from) / (next - from));
   const shades = colours
     .map((colour, index) => ({ index, colour: rgb(colour) }))
     .filter(({ index, colour }) => colours[index] !== TRANSPARENT && luma(colour) > 0.06)
