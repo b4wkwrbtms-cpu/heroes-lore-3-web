@@ -2,7 +2,7 @@ import type { CheatApi, GuestApi } from "./backend";
 import { HL3, bagBase, isHeroesLore3Binary, recordAddress } from "./hl3";
 
 /**
- * 영웅서기3 on a computer: defeating a story boss puts into the bag, for each equipment slot, the best item the hero's
+ * 영웅서기3: defeating a story boss puts into the bag, for each equipment slot, the best item the hero's
  * level allows, made by the game's own item function and kept at the best roll a drop can have (+1, five orb slots).
  * The original story bosses drop nothing.
  *

@@ -72,7 +72,7 @@ export interface Wie {
   writeSettings(settings: Settings): Promise<void>;
   /**
    * `computer`: the game's computer edition for this session where it has one, and `screenWidth` a wider screen for it
-   * (see computerGameArchive).
+   * (see sessionGameArchive, which gives 영웅서기3 its rules on every device).
    */
   startApp(id: string, onEvent: (event: SessionEvent) => void, options?: { computer?: boolean; screenWidth?: number }): Promise<PlayerSession | undefined>;
 }

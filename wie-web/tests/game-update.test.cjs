@@ -70,7 +70,7 @@ test("the four actual released archives all produce the verified native patch", 
 });
 
 test("the computer edition changes 영웅서기 3's rules and screen width only in the session's copy", () => {
-  const edition = load("computerGameArchive");
+  const edition = load("sessionGameArchive");
   const binary = Buffer.alloc(0x60000);
   binary.writeUInt32LE(0xe3a020f0, 0x34 + 0x18); // mov r2, #240
   const thumb = (address, value) => binary.writeUInt16LE(value, 0x34 + address - 0x1000);

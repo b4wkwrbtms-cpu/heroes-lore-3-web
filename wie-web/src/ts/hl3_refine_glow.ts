@@ -2,7 +2,7 @@ import type { CheatApi } from "./backend";
 import { HL3, isHeroesLore3Binary } from "./hl3";
 
 /**
- * 영웅서기3 on a computer: the hero's weapon shines more the further it is refined, in the game's own pixels.
+ * 영웅서기3: the hero's weapon shines more the further it is refined, in the game's own pixels.
  *
  * The hero is drawn from layers of pictures (see hl3_motion.ts); the weapon's are on layer 5 (layer 9 for class 2,
  * 0x1ba98). A layer is an array of 16-byte entries (u16 width, height, two anchor values, the picture's data and its

@@ -45,7 +45,7 @@ export interface PadProfile {
    */
   computer?: boolean;
   /**
-   * The game lays itself out on a wider screen than its own (see computerGameArchive), so on a computer it gets one as
+   * The game lays itself out on a wider screen than its own (see sessionGameArchive), so on a computer it gets one as
    * wide as the monitor instead of the pad on both sides.
    */
   wideScreen?: boolean;

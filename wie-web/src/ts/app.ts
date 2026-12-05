@@ -726,10 +726,10 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         break;
       case "ready":
         if (preparing) recordPageView(app.title);
-        // 영웅서기3 on a computer: say that its rules are on (its level-up gives 10 skill points only then).
-        if (preparing && computer && isHeroesLore3(app.id) && session?.cheats?.read(0x4d6fc, 2, false) === 0x200a) {
+        // 영웅서기3: say that its rules are on (its level-up gives 10 skill points only then).
+        if (preparing && isHeroesLore3(app.id) && session?.cheats?.read(0x4d6fc, 2, false) === 0x200a) {
           clearTimeout(warningTimer);
-          playerWarning.textContent = "컴퓨터판 규칙 적용 중: 경험치 3배, 레벨업 스킬 포인트 10, 제련 +99, 스토리 보스 보상";
+          playerWarning.textContent = "규칙 적용 중: 경험치 3배, 몬스터·스토리 보스 20배, 제련 +99, 스킬 레벨 20, 스토리 보스 보상";
           playerWarning.hidden = false;
           warningTimer = setTimeout(() => { playerWarning.hidden = true; }, 5000);
         }
@@ -762,8 +762,8 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
     session = started;
     if (started?.guest && isHeroesLore3(app.id)) motion = new InBetweenFrames(started, gameCanvas, new Hl3MotionGame(), app.id);
     if (started && isHeroesLore3(app.id)) combo = new Hl3ComboTiming(started);
-    // 영웅서기3 on a computer: a story boss's defeat puts the best gear for the hero's level into the bag.
-    if (started?.guest && computer && isHeroesLore3(app.id)) {
+    // 영웅서기3: a story boss's defeat puts the best gear for the hero's level into the bag.
+    if (started?.guest && isHeroesLore3(app.id)) {
       bossRewards = new Hl3BossRewards(started, message => {
         if (ending) return;
         clearTimeout(warningTimer);
@@ -772,8 +772,8 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         warningTimer = setTimeout(() => { playerWarning.hidden = true; }, 5000);
       });
     }
-    // 영웅서기3 on a computer: the refined weapon shines in the refinement's colour.
-    if (started && computer && isHeroesLore3(app.id)) refineGlow = new Hl3RefineGlow();
+    // 영웅서기3: the refined weapon and its effects shine in the refinement's colour.
+    if (started && isHeroesLore3(app.id)) refineGlow = new Hl3RefineGlow();
     if (started && isHeroesLore3(app.id)) numbers = new Hl3DamageNumbers();
     if (started && isHeroesLore3(app.id)) circles = new Hl3MagicCircles();
     questGuide?.attach(started);

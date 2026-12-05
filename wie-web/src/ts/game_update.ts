@@ -77,10 +77,10 @@ const repack = (outer: Record<string, Uint8Array>, files: Record<string, Uint8Ar
 type ThumbPatch = readonly [address: number, from: number, to: number];
 
 /**
- * 영웅서기 3's computer edition rules, as changes to its own code. Each is applied only where the instruction is still
- * the original one.
+ * 영웅서기 3's rules (on a computer and a phone alike), as changes to its own code. Each is applied only where the
+ * instruction is still the original one.
  */
-const COMPUTER_RULES: readonly ThumbPatch[] = [
+const SESSION_RULES: readonly ThumbPatch[] = [
   // Level-up: stat points 4 → 6 a level (the game keeps at most 276 unspent; now 510).
   [0x4d6d6, 0x2004, 0x2006],
   [0x4d628, 0x238a, 0x23ff],
@@ -135,7 +135,7 @@ const REFINE_STEP = hex("07b501200a21044b98476b7a1b18632b00dd632307bd0000a1bf010
  * Monsters (story bosses too) 20 times as strong: the damage a monster deals (0x38518) starts from 20 times its attack
  * (at most 20000), and the damage it takes (0x3863c) takes a twentieth of that from its HP, rounded at random in
  * proportion, as if it had 20 times the HP (both are 16-bit numbers in the game). The defences are raised in the
- * tables (computerEnemies, strongBosses). Assembled from src/asm/hl3_monsters_x20.s, placed right after REFINE_STEP:
+ * tables (sessionEnemies, strongBosses). Assembled from src/asm/hl3_monsters_x20.s, placed right after REFINE_STEP:
  * the attack at 0x6028c, the HP at 0x6029e.
  */
 const MONSTERS_X20 = hex(
@@ -237,7 +237,7 @@ const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
  * value × (13 × level + 130) × (10 + 2 × level difference) ÷ 100 (0x4d388). With `strong`, the two defences are 20
  * times as high too (at most 7240; MONSTERS_X20 takes care of HP and attack, which the game keeps in 16 bits).
  */
-const computerEnemies = (table: Uint8Array, strong: boolean): Uint8Array<ArrayBuffer> => {
+const sessionEnemies = (table: Uint8Array, strong: boolean): Uint8Array<ArrayBuffer> => {
   const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
@@ -295,14 +295,15 @@ const lastingBuffs = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
 };
 
 /**
- * 영웅서기 3 on a computer, for this session only (the stored archive is unchanged): its own rules (see
- * COMPUTER_RULES; experience from monsters tripled; buffs without cooldown, lasting), and optionally a wider screen.
+ * 영웅서기 3, for this session only (the stored archive is unchanged), on a computer and a phone alike: its own rules
+ * (see SESSION_RULES and the code above; experience from monsters tripled; monsters and story bosses 20 times as
+ * strong; buffs without cooldown, lasting), and on a computer optionally a wider screen.
  * The game draws to the size its startup code asks the platform for (binary.mod's first ARM instructions: width 240,
  * then height 320) and lays out its field, windows and dialogs from the screen it gets, so asking for a wider screen
  * shows more of the map. `width` is a multiple of 4 from 240 to 1020 (an ARM immediate). Another game or binary stays
  * as it is.
  */
-export function computerGameArchive(appId: string, archive: Uint8Array, width = 240): Uint8Array {
+export function sessionGameArchive(appId: string, archive: Uint8Array, width = 240): Uint8Array {
   if (!isHeroesLore3(appId) || width % 4 !== 0 || width < 240 || width > 1020) return archive;
   const outer = unzipSync(archive);
   const jar = outer["0002865E.jar"];
@@ -314,7 +315,7 @@ export function computerGameArchive(appId: string, archive: Uint8Array, width = 
   if (!binary || binary.length < at + 4) return archive;
   if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
   const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS])) ?? binary.slice();
-  applyThumb(next, COMPUTER_RULES);
+  applyThumb(next, SESSION_RULES);
   if (next.length > binary.length) applyThumb(next, CODE_CALLS);
   if (width !== 240) {
     // mov r2, #width: an 8-bit value rotated right by twice the 4-bit field (width / 4, rotated right by 30).
@@ -324,7 +325,7 @@ export function computerGameArchive(appId: string, archive: Uint8Array, width = 
   files["binary.mod"] = next;
   // Monsters and story bosses 20 times as strong only with the code that scales their HP and attack.
   const strong = next.length > binary.length;
-  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = computerEnemies(files[name], strong);
+  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = sessionEnemies(files[name], strong);
   if (strong) for (const name of ["res/boss/boss_dat", "res/boss/bossh_dat"]) if (files[name]) files[name] = strongBosses(files[name]);
   for (const name of Object.keys(files)) if (/^res\/skill\/s\d+_dat$/.test(name)) files[name] = lastingBuffs(files[name]);
   return repack(outer, files, 1);
