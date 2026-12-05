@@ -8,6 +8,7 @@ import { loadGamePreference } from "./game_preferences";
 import { isHeroesLore3 } from "./hl3";
 import { Hl3MagicCircles } from "./hl3_circles";
 import { Hl3BossRewards } from "./hl3_boss_rewards";
+import { Hl3RefineGlow } from "./hl3_refine_glow";
 import { Hl3ComboTiming } from "./hl3_combo";
 import { Hl3Feedback } from "./hl3_feedback";
 import { Hl3MotionGame } from "./hl3_motion";
@@ -183,6 +184,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   let motion: { dispose(): void } | undefined;
   let combo: Hl3ComboTiming | undefined;
   let bossRewards: Hl3BossRewards | undefined;
+  let refineGlow: Hl3RefineGlow | undefined;
   let numbers: Hl3DamageNumbers | undefined;
   let circles: Hl3MagicCircles | undefined;
   let preparing = true;
@@ -213,6 +215,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
     motion?.dispose();
     combo = undefined;
     bossRewards = undefined;
+    refineGlow = undefined;
     numbers = undefined;
     circles = undefined;
     slotIcons?.dispose();
@@ -713,6 +716,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
           feedback?.sample(session?.cheats);
           combo?.sample(performance.now());
           bossRewards?.sample();
+          refineGlow?.sample(session?.cheats, performance.now());
           numbers?.sample(session?.cheats, performance.now());
           circles?.sample(session?.cheats);
           slotIcons?.update();
@@ -768,6 +772,8 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         warningTimer = setTimeout(() => { playerWarning.hidden = true; }, 5000);
       });
     }
+    // 영웅서기3 on a computer: the refined weapon shines in the refinement's colour.
+    if (started && computer && isHeroesLore3(app.id)) refineGlow = new Hl3RefineGlow();
     if (started && isHeroesLore3(app.id)) numbers = new Hl3DamageNumbers();
     if (started && isHeroesLore3(app.id)) circles = new Hl3MagicCircles();
     questGuide?.attach(started);
