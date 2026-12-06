@@ -134,8 +134,8 @@ const REFINE_STEP = hex("07b501200a21044b98476b7a1b18632b00dd632307bd0000a1bf010
 /**
  * Monsters (story bosses too) 20 times as strong: the damage a monster deals (0x38518) starts from 20 times its attack
  * (at most 20000), and the damage it takes (0x3863c) takes a twentieth of that from its HP, rounded at random in
- * proportion, as if it had 20 times the HP (both are 16-bit numbers in the game). The defences are not raised (see
- * sessionEnemies). Assembled from src/asm/hl3_monsters_x20.s, placed right after REFINE_STEP:
+ * proportion, as if it had 20 times the HP (both are 16-bit numbers in the game). The defences are raised in the
+ * tables (sessionEnemies, strongBosses). Assembled from src/asm/hl3_monsters_x20.s, placed right after REFINE_STEP:
  * the attack at 0x6028c, the HP at 0x6029e.
  */
 const MONSTERS_X20 = hex(
@@ -239,16 +239,40 @@ const applyThumb = (binary: Uint8Array, patches: readonly ThumbPatch[]) => {
 /**
  * Enemy tables ([u16 length][record]…, record = [u8 length]name, u32 level, u8 kind, u16 HP, u16 attack, u16 defence,
  * u16 special defence, 4 bytes, u16 experience, …): each record's experience tripled. The game gives for a kill this
- * value × (13 × level + 130) × (10 + 2 × level difference) ÷ 100 (0x4d388). The defences stay as they are: a hit
- * does (attack − defence) ÷ hits (0x4bca0, at least 1), so 20 times the defence left 1 damage for nearly every hit.
+ * value × (13 × level + 130) × (10 + 2 × level difference) ÷ 100 (0x4d388). With `strong`, the two defences are 20
+ * times as high too (at most 7240; MONSTERS_X20 takes care of HP and attack, which the game keeps in 16 bits).
  */
-const sessionEnemies = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+const sessionEnemies = (table: Uint8Array, strong: boolean): Uint8Array<ArrayBuffer> => {
   const next = new Uint8Array(table);
   const view = new DataView(next.buffer);
   for (let at = 0; at + 2 <= next.length;) {
     const length = view.getUint16(at, true), record = at + 2;
-    const exp = record + 1 + next[record] + 4 + 1 + 2 + 2 + 2 + 2 + 4;
-    if (exp + 2 <= record + length) view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 3), true);
+    const defence = record + 1 + next[record] + 4 + 1 + 2 + 2, exp = defence + 2 + 2 + 4;
+    if (exp + 2 <= record + length) {
+      view.setUint16(exp, Math.min(0xffff, view.getUint16(exp, true) * 3), true);
+      if (strong) for (const field of [defence, defence + 2]) view.setUint16(field, twentyTimes(view.getUint16(field, true)), true);
+    }
+    at = record + length;
+  }
+  return next;
+};
+
+/** A defence 20 times as high, kept well inside the 16 bits the game subtracts it in. */
+const twentyTimes = (value: number): number => Math.min(30000, value * 20);
+
+/**
+ * Story boss tables (boss_dat: [u16 length][record]…, record = [u8 length]name, u16 level, u16 HP, three u16 attacks,
+ * u16 defence, u16 special defence, …): the two defences 20 times as high.
+ */
+const strongBosses = (table: Uint8Array): Uint8Array<ArrayBuffer> => {
+  const next = new Uint8Array(table);
+  const view = new DataView(next.buffer);
+  for (let at = 0; at + 2 <= next.length;) {
+    const length = view.getUint16(at, true), record = at + 2;
+    const defence = record + 1 + next[record] + 2 + 2 + 6;
+    if (defence + 4 <= record + length) {
+      for (const field of [defence, defence + 2]) view.setUint16(field, twentyTimes(view.getUint16(field, true)), true);
+    }
     at = record + length;
   }
   return next;
@@ -304,7 +328,10 @@ export function sessionGameArchive(appId: string, archive: Uint8Array, width = 2
     applyThumb(next, WIDE_SCREEN_FIXES);
   }
   files["binary.mod"] = next;
-  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = sessionEnemies(files[name]);
+  // Monsters and story bosses 20 times as strong only with the code that scales their HP and attack.
+  const strong = next.length > binary.length;
+  for (const name of ["res/dat/enemy_dat", "res/dat/enemyh_dat"]) if (files[name]) files[name] = sessionEnemies(files[name], strong);
+  if (strong) for (const name of ["res/boss/boss_dat", "res/boss/bossh_dat"]) if (files[name]) files[name] = strongBosses(files[name]);
   for (const name of Object.keys(files)) if (/^res\/skill\/s\d+_dat$/.test(name)) files[name] = lastingBuffs(files[name]);
   return repack(outer, files, 1);
 }
