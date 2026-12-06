@@ -108,13 +108,13 @@ const SESSION_RULES: readonly ThumbPatch[] = [
  * Refining also raises options: the stat calculation (0x4f014) adds every worn item's options with the game's own
  * 0x4ee34(option, value) and then calls 0x49000(character). That call goes to REFINE_BONUS instead, which adds, for
  * each worn weapon and armour piece (slots 0–8; in the equipment window's comparison, the compared item in its slot),
- * value × refine level ÷ 16 of each option below, and then calls 0x49000 as before.
+ * value × refine level ÷ 16 of each option below, and then calls 0x49000 through HP_CAP.
  * Options: 2 HP max %, 3 HP regeneration, 5 physical attack %, 6 special attack %, 7 physical defence %, 8 special
  * defence %, 9 accuracy, 10 evasion, 11 shield, 12 stun, 13 resistance, 14 SP cost −, 15 SP regeneration, 16 HP drain,
  * 17 cooldown −, 18 shield ignore.
  * Weapons: attack 3 %, special attack 3 %, accuracy 2, stun 1, shield ignore 1, HP drain 1 %, cooldown − 1 %, SP cost
- * − 1 % a level (the last three stop at 99 % in all). Armour: defences 1 %, evasion, resistance, shield and HP max half,
- * HP and SP regeneration a quarter a level.
+ * − 1 % a level (the last three stop at 99 % in all). Armour: defences and HP max 1 %, evasion, resistance and shield
+ * half, HP and SP regeneration a quarter a level.
  * Assembled from src/asm/hl3_refine_bonus.s (llvm-mc -triple=thumbv5te-none-eabi), placed at REFINE_BONUS_AT.
  */
 const hex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], byte => parseInt(byte, 16));
@@ -123,7 +123,7 @@ const REFINE_BONUS = hex(
   "f1b5041c00251f98002811d01e99a9420ed11d99ff2927d02a1c082a00d10222264b5a433c2359435218254bd21803e03c226a43234bd218"
   + "a618708c31217756002f11dd0c280fda11a6042801db0a2800dd14a63078002806d0717879430911194b98470236f5e70135082dcbdd12a6"
   + "3178002906d0605e632801dd632060520136f5e7f1bc08bc9e46104b1847c0460530063009200c101210101011100e100000c04607100810"
-  + "0a080d080b08020803040f040000c0466a6e7000c0120000f4040000d802000035ee040001900400",
+  + "0a080d080b08021003040f040000c0466a6e7000c0120000f4040000d802000035ee040041030600",
 );
 /**
  * A refinement raises the level by 1 to 10 at random (at most 99) instead of 1: the refine (0x130d8) calls
@@ -155,6 +155,11 @@ const SKILL_LEVELS = hex(
   "0a2000e0182001b41420002f00d10520834202dc01bc70440047031c01bc1048004730b4039c052c0fdd641e0025641f6d1c052cfbda641c"
   + "0394032d00dd03256d1ead0003a464590494064ca44630bc6047c046ffb45000ff7cc0003cccff00bdfc0400c5150400",
 );
+/**
+ * The HP max 0x49000 works out grows with option 2 (HP max %), which refined armour raises; it stops at 30000, as the
+ * current HP is a 16-bit number. Assembled from src/asm/hl3_hp_cap.s, placed right after SKILL_LEVELS (0x60340).
+ */
+const HP_CAP = hex("10b5041c044b9847a06b044a904200dda26310bc08bc18470190040030750000");
 /**
  * The calls into the code above: `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`; `ldrb r3, [r5, #9]; adds r3, #1` at
  * 0x13132 → `bl` REFINE_STEP.
@@ -314,7 +319,7 @@ export function sessionGameArchive(appId: string, archive: Uint8Array, width = 2
   const at = 0x34 + 0x18;
   if (!binary || binary.length < at + 4) return archive;
   if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
-  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS])) ?? binary.slice();
+  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS, ...HP_CAP])) ?? binary.slice();
   applyThumb(next, SESSION_RULES);
   if (next.length > binary.length) applyThumb(next, CODE_CALLS);
   if (width !== 240) {

@@ -105,7 +105,7 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   assert.equal(read(narrow["binary.mod"], 0x2379a), 0x2b62, "refining up to +99");
   // The refine bonus: the code section moves to the end of the file with the hook after its own bytes.
   const mod = Buffer.from(narrow["binary.mod"]), section = 0x5ff28;
-  assert.deepEqual([mod.readUInt32LE(section + 0x10), mod.readUInt32LE(section + 0x14)], [0x60000, 0x1a0 + 208 + 28 + 76 + 104]);
+  assert.deepEqual([mod.readUInt32LE(section + 0x10), mod.readUInt32LE(section + 0x14)], [0x60000, 0x1a0 + 208 + 28 + 76 + 104 + 32]);
   assert.equal(mod.toString("latin1", 0x60000, 0x60010), "its own 16 bytes");
   assert.equal(mod.readUInt16LE(0x60000 + 0x1a0), 0xb5f1, "push {r0, r4-r7, lr}");
   assert.deepEqual([read(mod, 0x4f3e4), read(mod, 0x4f3e6)], [0xf010, 0xfedc], "bl 0x601a0");
@@ -122,6 +122,7 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   assert.equal(mod.readUInt16LE(0x60000 + 0x270), 0xb507, "refine step: push {r0-r2, lr}");
   assert.equal(mod.readUInt16LE(0x60000 + 0x28c), 0x2314, "monster attack: movs r3, #20");
   assert.equal(mod.readUInt16LE(0x60000 + 0x2d8), 0x200a, "skill cap check");
+  assert.equal(mod.readUInt16LE(0x60000 + 0x340), 0xb510, "HP cap: push {r4, lr}");
   const table = Buffer.from(narrow["res/skill/s6_dat"]), cooldown = 2 + 3 + 2 + 4, size = 15 + 2;
   assert.deepEqual([table[cooldown], table.readUInt16LE(cooldown + 3)], [0, 0x7fff], "a buff: no cooldown, lasting");
   assert.deepEqual([table[size + cooldown], table.readUInt16LE(size + cooldown + 3)], [0, 0], "a toggle: no cooldown");

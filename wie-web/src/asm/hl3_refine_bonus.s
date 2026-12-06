@@ -83,14 +83,14 @@ done:
     pop {r0, r4, r5, r6, r7}
     pop {r3}
     mov lr, r3
-    ldr r3, =0x49001
+    ldr r3, =0x60341        @ HP_CAP, which runs 0x49000 and keeps the HP max in 16 bits
     bx r3
     .align 2
 weapon:
     .byte 5, 48, 6, 48, 9, 32, 12, 16, 18, 16, 16, 16, 17, 16, 14, 16, 0, 0
     .align 2
 armour:
-    .byte 7, 16, 8, 16, 10, 8, 13, 8, 11, 8, 2, 8, 3, 4, 15, 4, 0, 0
+    .byte 7, 16, 8, 16, 10, 8, 13, 8, 11, 8, 2, 16, 3, 4, 15, 4, 0, 0
     .align 2
 capped:
     .byte 0x6a, 0x6e, 0x70, 0
