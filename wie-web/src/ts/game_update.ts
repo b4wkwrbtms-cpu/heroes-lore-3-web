@@ -170,6 +170,13 @@ const SKILL_LEVELS = hex(
  */
 const HP_CAP = hex("10b5041c044b9847a06b044a904200dda26310bc08bc18470190040030750000");
 /**
+ * A hit's damage (0x4bca0) is each part's attack × (100 + skill bonus) ÷ 100 less the monster's defence, divided by
+ * the hits. With the defences 20 times as high a plain attack was nearly always below them and did 1; this puts the
+ * division (0x5a4b0) behind a floor of half the attack. Assembled from src/asm/hl3_damage_floor.s, placed right after
+ * HP_CAP (0x60360).
+ */
+const DAMAGE_FLOOR = hex("5310984200da181c004b1847b1a40500");
+/**
  * The calls into the code above: `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`; `ldrb r3, [r5, #9]; adds r3, #1` at
  * 0x13132 → `bl` REFINE_STEP.
  */
@@ -193,6 +200,13 @@ const CODE_CALLS: readonly ThumbPatch[] = [
   // The skill window's `bl 0x415c4` at 0x4391a → `bl` the boxes.
   [0x4391a, 0xf7fd, 0xf01c],
   [0x4391c, 0xfe53, 0xfcee],
+  // The damage's three divisions (`bl` the veneers at 0x4bdde, 0x4be42 and 0x4be54) → `bl` the damage floor.
+  [0x4bdde, 0xf00e, 0xf014],
+  [0x4bde0, 0xfc87, 0xfabf],
+  [0x4be42, 0xf00e, 0xf014],
+  [0x4be44, 0xfc59, 0xfa8d],
+  [0x4be54, 0xf00e, 0xf014],
+  [0x4be56, 0xfc52, 0xfa84],
 ];
 /** The section this edition's code is added to: .hl3normal (the update's own code, at 0x60000). */
 const CODE_SECTION = 0x60000;
@@ -328,7 +342,7 @@ export function sessionGameArchive(appId: string, archive: Uint8Array, width = 2
   const at = 0x34 + 0x18;
   if (!binary || binary.length < at + 4) return archive;
   if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
-  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS, ...HP_CAP])) ?? binary.slice();
+  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS, ...HP_CAP, ...DAMAGE_FLOOR])) ?? binary.slice();
   applyThumb(next, SESSION_RULES);
   if (next.length > binary.length) applyThumb(next, CODE_CALLS);
   if (width !== 240) {
