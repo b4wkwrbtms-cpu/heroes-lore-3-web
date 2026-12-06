@@ -81,6 +81,13 @@ type ThumbPatch = readonly [address: number, from: number, to: number];
  * instruction is still the original one.
  */
 const SESSION_RULES: readonly ThumbPatch[] = [
+  // A hit's damage (0x4bca0): each part's (attack × (100 + skill bonus) ÷ 100 − defence) ÷ hits is added up in 16
+  // bits and then read as signed, so a big total (a skill's bonus grows with level² + level; high refines) wrapped
+  // below 0 and became 1. The total is kept in 32 bits; the game still caps it at 9999.
+  [0x4be5c, 0x041b, 0x001b],
+  [0x4be5e, 0x0c1b, 0x46c0],
+  [0x4be76, 0x0423, 0x1c23],
+  [0x4be78, 0x141b, 0x46c0],
   // Level-up: stat points 4 → 6 a level (the game keeps at most 276 unspent; now 510).
   [0x4d6d6, 0x2004, 0x2006],
   [0x4d628, 0x238a, 0x23ff],

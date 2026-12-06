@@ -75,6 +75,7 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   binary.writeUInt32LE(0xe3a020f0, 0x34 + 0x18); // mov r2, #240
   const thumb = (address, value) => binary.writeUInt16LE(value, 0x34 + address - 0x1000);
   thumb(0x4d6d6, 0x2004); // stat points 4
+  thumb(0x4be5c, 0x041b); thumb(0x4be76, 0x0423); // the damage total's 16-bit casts
   thumb(0x2379a, 0x2b09); // the smith refuses from +10
   thumb(0x4f3e4, 0xf7f9); thumb(0x4f3e6, 0xfe0c); // bl 0x49000 after the options are added
   // Section headers (40 bytes each): .text, and the update's own code at 0x60000 (16 bytes at 0x5ff80).
@@ -101,6 +102,7 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   const read = (mod, address) => Buffer.from(mod).readUInt16LE(0x34 + address - 0x1000);
   const narrow = files(240), wide = files(568);
   assert.equal(read(narrow["binary.mod"], 0x4d6d6), 0x2006, "6 stat points a level");
+  assert.deepEqual([read(narrow["binary.mod"], 0x4be5c), read(narrow["binary.mod"], 0x4be76)], [0x001b, 0x1c23], "damage total in 32 bits");
   assert.equal(read(narrow["binary.mod"], 0x253dc), 0xe027, "a failed refine only fails");
   assert.equal(read(narrow["binary.mod"], 0x2379a), 0x2b62, "refining up to +99");
   // The refine bonus: the code section moves to the end of the file with the hook after its own bytes.
