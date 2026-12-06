@@ -2,6 +2,7 @@ import type { CheatApi } from "./backend";
 import { Hl3HitTracker } from "./hl3_hits";
 import { loadGamePreference, storeGamePreference } from "./game_preferences";
 import { pixelPen } from "./pixel_fx";
+import { CAST_MS, darkDim, drawCast, drawImpact, HITS_MS, Hl3SkillWatch, IMPACT_MS, type SkillCast, type SkillKind } from "./hl3_skill_fx";
 
 const PREF = "wie_hl3_hit_effects";
 const LIFETIME = 360;
@@ -9,6 +10,11 @@ const MAX_HITS = 12;
 /** A hit nudges the picture: SHAKE game pixels at first, gone after SHAKE_MS. */
 const SHAKE = 1.5;
 const SHAKE_MS = 110;
+/** A skill's hit shakes harder and longer. */
+const SKILL_SHAKE = 3;
+const SKILL_SHAKE_MS = 200;
+/** How dark the screen gets as 암흑 bursts. */
+const DIM = 0.4;
 
 /**
  * Local, short-lived accents on actual hits, in squares on the game's pixel grid like the 영웅서기5 player's. The
@@ -26,6 +32,14 @@ export class Hl3Feedback {
   private readonly hits = Array.from({ length: MAX_HITS }, () => ({ x: 0, y: 0, born: -Infinity, angle: 0 }));
   private next = 0;
   private shakeFrom = -Infinity;
+  private shakeSize = SHAKE;
+  private shakeMs = SHAKE_MS;
+  /** The soulmaster's 암흑 and 파동 (see hl3_skill_fx.ts): casts, hits and the last cast. */
+  private readonly skills = new Hl3SkillWatch();
+  private casts: { cast: SkillCast; born: number; seed: number }[] = [];
+  private impacts: { kind: SkillKind; refine: number; x: number; y: number; born: number; seed: number }[] = [];
+  private lastCast: { cast: SkillCast; at: number } | undefined;
+  private seed = 1;
   private enabled = true;
   private disposed = false;
   private frame: number | undefined;
@@ -88,7 +102,16 @@ export class Hl3Feedback {
       return;
     }
     try {
-      if (!this.tracker.sample(api, this.addHit)) this.clearEffects();
+      if (!this.tracker.sample(api, this.addHit)) {
+        this.clearEffects();
+        return;
+      }
+      for (const cast of this.skills.sample(api)) {
+        const now = performance.now();
+        this.casts.push({ cast, born: now, seed: this.seed++ });
+        this.lastCast = { cast, at: now };
+        this.start();
+      }
     } catch {
       // A map/load can invalidate pointers. A presentation enhancement must never interrupt the game.
       this.clear();
@@ -103,9 +126,23 @@ export class Hl3Feedback {
     hit.angle = this.next * 2.399963;
     this.next = (this.next + 1) % MAX_HITS;
     this.shakeFrom = hit.born;
+    this.shakeSize = SHAKE;
+    this.shakeMs = SHAKE_MS;
+    // A hit soon after 암흑 or 파동 is the skill's: its impact, once per enemy however many times it hits.
+    const last = this.lastCast;
+    if (last && hit.born - last.at < HITS_MS
+      && !this.impacts.some(impact => impact.kind === last.cast.kind && Math.abs(impact.x - x) < 10 && Math.abs(impact.y - y) < 10)) {
+      this.impacts.push({ kind: last.cast.kind, refine: last.cast.refine, x, y, born: hit.born, seed: this.seed++ });
+      this.shakeSize = SKILL_SHAKE;
+      this.shakeMs = SKILL_SHAKE_MS;
+    }
+    this.start();
+  };
+
+  private start(): void {
     this.canvas.hidden = false;
     if (this.frame === undefined) this.frame = requestAnimationFrame(this.draw);
-  };
+  }
 
   private readonly draw = (now: number): void => {
     this.frame = undefined;
@@ -119,9 +156,25 @@ export class Hl3Feedback {
     ctx.beginPath();
     ctx.rect(0, 0, view.width, view.height - 28); // Keep the original quick slots and HP/SP bars clear.
     ctx.clip();
-    ctx.globalCompositeOperation = "lighter";
-    const { line, ring, star } = pixelPen(ctx, view.x, view.y);
+    const pen = pixelPen(ctx, view.x, view.y);
+    const { line, ring, star } = pen;
     let active = false;
+    // The soulmaster's skills: the screen dims as 암흑 bursts, then the casts and the impacts.
+    this.casts = this.casts.filter(({ born }) => now - born < CAST_MS);
+    this.impacts = this.impacts.filter(({ born }) => now - born < IMPACT_MS);
+    const dim = Math.max(0, ...this.impacts.filter(({ kind }) => kind === "dark")
+      .map(({ born }) => darkDim(now - born)));
+    if (dim > 0) {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = Math.ceil(dim * 4) / 4 * DIM;
+      ctx.fillStyle = "rgb(6,0,14)";
+      ctx.fillRect(0, 0, view.width, view.height);
+    }
+    for (const { cast, born, seed } of this.casts) drawCast(ctx, pen, cast, (now - born) / CAST_MS, seed);
+    for (const { kind, refine, x, y, born, seed } of this.impacts) drawImpact(ctx, pen, kind, refine, x, y, (now - born) / IMPACT_MS, seed);
+    active = this.casts.length > 0 || this.impacts.length > 0;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "lighter";
     for (const hit of this.hits) {
       const t = Math.max(0, (now - hit.born) / LIFETIME);
       if (t >= 1) continue;
@@ -159,13 +212,13 @@ export class Hl3Feedback {
    */
   private shake(now: number): boolean {
     const screen = this.game.parentElement!;
-    const t = (now - this.shakeFrom) / SHAKE_MS;
+    const t = (now - this.shakeFrom) / this.shakeMs;
     if (!(t < 1)) {
       screen.style.translate = "";
       return false;
     }
     const pixel = this.cssWidth / this.canvas.width;
-    const size = SHAKE * pixel * (1 - t) ** 2;
+    const size = this.shakeSize * pixel * (1 - t) ** 2;
     const side = Math.floor((now - this.shakeFrom) / 28) % 2 === 0 ? 1 : -1;
     screen.style.translate = `${(side * size).toFixed(2)}px ${(-side * size * 0.5).toFixed(2)}px`;
     return true;
@@ -175,6 +228,9 @@ export class Hl3Feedback {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
     for (const hit of this.hits) hit.born = -Infinity;
+    this.casts = [];
+    this.impacts = [];
+    this.lastCast = undefined;
     this.shakeFrom = -Infinity;
     this.game.parentElement!.style.translate = "";
     if (!this.canvas.hidden && this.context) {

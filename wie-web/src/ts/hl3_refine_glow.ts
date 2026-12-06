@@ -4,24 +4,23 @@ import { HL3, isHeroesLore3Binary } from "./hl3";
 /**
  * 영웅서기3: the hero's weapon shines more the further it is refined, in the game's own pixels.
  *
- * The hero is drawn from layers of pictures (see hl3_motion.ts); the weapon's are on layer 5 (layer 9 for class 2,
- * 0x1ba98). A layer is an array of 16-byte entries (u16 width, height, two anchor values, the picture's data and its
- * colours), ended by a zero width; the second anchor value is the number of colours. The data starts with 9 bytes
- * (a byte, the size and anchors), then the colours as RGB565 and the pixels, two to a byte (high nibble first, 0
- * transparent); the game draws with its own copy of the colours, up to 14 of them, at the entry's last pointer, and
- * reads the pixels when it draws. The attack and skill effects are pictures on layer 4 (8 for class 2): they take the
- * refinement's colour too (effectColours).
+ * The hero is drawn from layers of pictures (see hl3_motion.ts); the weapon's are on layer 5 (a soulmaster's holy
+ * stone on layer 9, 0x1ba98). A layer is an array of 16-byte entries (u16 width, height, two anchor values, the
+ * picture's data and its colours), ended by a zero width; the second anchor value is the number of colours. The data
+ * starts with 9 bytes (a byte, the size and anchors), then the colours as RGB565 and the pixels, two to a byte (high
+ * nibble first, 0 transparent); the game draws with its own copy of the colours, up to 14 of them, at the entry's last
+ * pointer, and reads the pixels when it draws. The attack and skill effects are pictures on layer 4 (8 for the holy
+ * stone): they take the refinement's colour too (effectColours).
  *
  * The copy's colours are shifted towards the refinement's colour and brightened, a band of light runs from the dark
  * shades to the light ones and the brightest one glints now and then. From +6 the transparent pixels next to the
  * weapon become an outline of colour 13 and from +42 a few pixels a little further out sparkle in colour 12: two
- * colours past the picture's own, which its pixels never use. The game then draws all of it with the weapon, in
- * every pose, turn and overlap, and the HQ display's glow (bright, coloured light) gives it a halo. Everything is
- * made again from the picture's own colours and pixels (without 12 and 13) each time, so a weapon that is no longer
- * refined is drawn as before.
+ * colours past the picture's own, which its pixels never use. The game then draws all of it with the weapon, in every
+ * pose, turn and overlap, and the HQ display's glow (bright, coloured light) gives it a halo. Everything is made again
+ * from the picture's own colours and pixels (without 12 and 13) each time, so a weapon that is no longer refined is
+ * drawn as before.
  */
 const STATE = 0x01503ab0;
-const HERO_CLASS = STATE + 0xa8;
 const LAYERS = STATE + 0x9bdc;
 const ENTRY = 16;
 const MAX_PICTURES = 32;
@@ -30,9 +29,12 @@ const TRANSPARENT = 0xf81f;
 /** Equipment slots of the two weapons; the one drawn is the one of the category at HL3.WEAPON_A. */
 const WEAPON_SLOTS = [0, 6];
 const REFINE = 0x31;
+/** A soulmaster's weapons: the dark stone and the holy stone. */
+const SOUL_DARK = 9;
+const SOUL_HOLY = 10;
 const CATEGORY = 0x22;
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 /**
  * From this refinement on: the colour of the dark shades and of the light ones, and how far they are taken. The look
@@ -59,6 +61,12 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] 
 const smooth = (x: number): number => {
   const t = Math.max(0, Math.min(1, x));
   return t * t * (3 - 2 * t);
+};
+
+/** The refinement's colours (dark shades, light shades), or undefined below +1. */
+export const tierColours = (refine: number): { dark: Rgb; light: Rgb } | undefined => {
+  const tier = tierOf(refine);
+  return tier < 0 ? undefined : TIERS[tier];
 };
 
 /** Which of TIERS a refinement is in; -1 for none. */
@@ -201,23 +209,28 @@ export class Hl3RefineGlow {
       const current = api.dump(address, bytes.length);
       if (current.some((byte, k) => byte !== bytes[k])) api.writeBytes(address, bytes);
     };
-    // Class 2 has its weapon and effects on layers 9 and 8 instead of 5 and 4 (0x1ba98).
-    const second = (read(HERO_CLASS, 1) << 24 >> 24) === 2;
-    const refine = Math.min(99, this.refine(read));
     const seconds = now / 1000;
-    this.pictures(read, second ? 9 : 5, (width, height, data, copy, count) => {
-      const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
-      put(copy, littleEndian(refinedColours(own, refine, seconds)));
-      // Only a picture with colours 12 and 13 to spare gets the outline and the sparkles (and only whole bytes a row).
-      if (count > SPARKLE || width & 1) return;
-      const pixels = data + 9 + 2 * count;
-      put(pixels, glowPixels(api.dump(pixels, (width * height + 1) >> 1), width, height, refine, Math.floor(seconds / 0.15)));
-      if (tierOf(refine) >= OUTLINE_TIER) put(copy + 2 * SPARKLE, littleEndian(glowColours(refine, seconds)));
-    });
-    this.pictures(read, second ? 8 : 4, (_width, _height, data, copy, count) => {
-      const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
-      put(copy, littleEndian(effectColours(own, refine)));
-    });
+    // The first weapon and its effects are on layers 5 and 4. A soulmaster (dark stone, category 9, and holy stone,
+    // 10) draws the holy stone and its effects from layers 9 and 8 (animation set 2, 0x1ba98).
+    const first = read(HL3.WEAPON_A, 1);
+    const layers: [number, number, number][] = [[5, 4, first]];
+    if (first === SOUL_DARK) layers.push([9, 8, SOUL_HOLY]);
+    for (const [weapon, effects, category] of layers) {
+      const refine = Math.min(99, this.refine(read, category));
+      this.pictures(read, weapon, (width, height, data, copy, count) => {
+        const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
+        put(copy, littleEndian(refinedColours(own, refine, seconds)));
+        // Only a picture with colours 12 and 13 to spare gets the outline and the sparkles (and only whole bytes a row).
+        if (count > SPARKLE || width & 1) return;
+        const pixels = data + 9 + 2 * count;
+        put(pixels, glowPixels(api.dump(pixels, (width * height + 1) >> 1), width, height, refine, Math.floor(seconds / 0.15)));
+        if (tierOf(refine) >= OUTLINE_TIER) put(copy + 2 * SPARKLE, littleEndian(glowColours(refine, seconds)));
+      });
+      this.pictures(read, effects, (_width, _height, data, copy, count) => {
+        const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
+        put(copy, littleEndian(effectColours(own, refine)));
+      });
+    }
   }
 
   /**
@@ -237,9 +250,8 @@ export class Hl3RefineGlow {
     }
   }
 
-  /** Refinement of the weapon being drawn: the equipped one of the hero's current weapon category. */
-  private refine(read: (address: number, width?: number) => number): number {
-    const category = read(HL3.WEAPON_A, 1);
+  /** Refinement of the equipped weapon of a category. */
+  private refine(read: (address: number, width?: number) => number, category: number): number {
     for (const slot of WEAPON_SLOTS) {
       const record = HL3.EQUIP + HL3.RECORD * slot;
       if (read(record + CATEGORY, 2) === category) {

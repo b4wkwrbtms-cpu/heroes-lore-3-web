@@ -122,7 +122,8 @@ function presentation(count = 1) {
   const localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) };
   const preferences = load("game_preferences", { window: { localStorage } });
   const { Hl3Feedback } = load("hl3_feedback", {
-    require: name => name === "./game_preferences" ? preferences : name === "./pixel_fx" ? pixelFx : { Hl3HitTracker },
+    require: name => name === "./game_preferences" ? preferences : name === "./pixel_fx" ? pixelFx
+      : name === "./hl3_skill_fx" ? { Hl3SkillWatch: class { sample() { return []; } } } : { Hl3HitTracker },
     document, AbortController,
     window: { devicePixelRatio: 3, matchMedia: () => reduced },
     ResizeObserver: class {
