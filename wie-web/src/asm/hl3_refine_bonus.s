@@ -83,7 +83,7 @@ done:
     pop {r0, r4, r5, r6, r7}
     pop {r3}
     mov lr, r3
-    ldr r3, =0x60341        @ HP_CAP, which runs 0x49000 and keeps the HP max in 16 bits
+    ldr r3, =0x6034d        @ HP_CAP, which runs 0x49000 and keeps the HP max in 16 bits
     bx r3
     .align 2
 weapon:

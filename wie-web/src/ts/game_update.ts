@@ -83,8 +83,8 @@ type ThumbPatch = readonly [address: number, from: number, to: number];
 const SESSION_RULES: readonly ThumbPatch[] = [
   // A hit's damage (0x4bca0): each part's (attack × (100 + skill bonus) ÷ 100 − defence) ÷ hits is added up in 16
   // bits and then read as signed, so a big total (a skill's bonus grows with level² + level; high refines) wrapped
-  // below 0 and became 1. The total is kept in 32 bits, and capped at 30000 instead of 9999 (what follows reads it
-  // as a signed 16-bit number; the damage numbers show five digits). A monster's hits on the hero stay at 9999.
+  // below 0 and became 1. The total is kept in 32 bits, and capped at 30000 instead of 9999 (1000000 with DAMAGE_32).
+  // A monster's hits on the hero stay at 9999.
   [0x4be5c, 0x041b, 0x001b],
   [0x4be5e, 0x0c1b, 0x46c0],
   [0x4be76, 0x0423, 0x1c23],
@@ -132,7 +132,7 @@ const REFINE_BONUS = hex(
   "f1b5041c00251f98002811d01e99a9420ed11d99ff2927d02a1c082a00d10222264b5a433c2359435218254bd21803e03c226a43234bd218"
   + "a618708c31217756002f11dd0c280fda11a6042801db0a2800dd14a63078002806d0717879430911194b98470236f5e70135082dcbdd12a6"
   + "3178002906d0605e632801dd632060520136f5e7f1bc08bc9e46104b1847c0460530063009200c101210101011100e100000c04607100810"
-  + "0a080d080b08021003040f040000c0466a6e7000c0120000f4040000d802000035ee040041030600",
+  + "0a080d080b08021003040f040000c0466a6e7000c0120000f4040000d802000035ee04004d030600",
 );
 /**
  * A refinement raises the level by 1 to 10 at random (at most 99) instead of 1: the refine (0x130d8) calls
@@ -143,13 +143,13 @@ const REFINE_STEP = hex("07b501200a21044b98476b7a1b18632b00dd632307bd0000a1bf010
 /**
  * Monsters (story bosses too) 20 times as strong: the damage a monster deals (0x38518) starts from 20 times its attack
  * (at most 20000), and the damage it takes (0x3863c) takes a twentieth of that from its HP, rounded at random in
- * proportion, as if it had 20 times the HP (both are 16-bit numbers in the game). The defences are raised in the
+ * proportion, as if it had 20 times the HP (the damage reaches it in 32 bits, DAMAGE_32). The defences are raised in the
  * tables (sessionEnemies, strongBosses). Assembled from src/asm/hl3_monsters_x20.s, placed right after REFINE_STEP:
  * the attack at 0x6028c, the HP at 0x6029e.
  */
 const MONSTERS_X20 = hex(
-  "14235a430d4b9a4200dd1a1c00920906704731b50c042414e5176c40641b00201321074b9847001906494843000d6840411b31bc08bc9e46"
-  + "034b1847204e0000a1bf0100cdcc000021860300",
+  "14235a430f4b9a4200dd1a1c00920906704731b5cd170c1c6c40641b00201321094b984700191421084b98470849884200dd081c6840411b"
+  + "31bc08bc9e46054b1847c046204e0000a1bf0100b1a40500ff7f000021860300",
 );
 /**
  * Skills up to level 20 instead of 5, but for each weapon's combo skill (index 0), whose level is how many hits a
@@ -158,7 +158,7 @@ const MONSTERS_X20 = hex(
  * are checked against 20 in the function itself (cmp and the cap at 0x4fc98/0x4fc9c). The skill window shows a level
  * as five boxes; above 5 they count again from 1, in blue for 6-10, violet for 11-15 and gold for 16-20. A skill's
  * numbers grow with its level by the game's own formulas. Assembled from src/asm/hl3_skill_levels.s, placed right
- * after MONSTERS_X20: the checks at 0x602d8 and 0x602dc, the boxes at 0x602fa.
+ * after MONSTERS_X20: the checks at 0x602e4 and 0x602e8, the boxes at 0x60306.
  */
 const SKILL_LEVELS = hex(
   "0a2000e0182001b41420002f00d10520834202dc01bc70440047031c01bc1048004730b4039c052c0fdd641e0025641f6d1c052cfbda641c"
@@ -166,16 +166,23 @@ const SKILL_LEVELS = hex(
 );
 /**
  * The HP max 0x49000 works out grows with option 2 (HP max %), which refined armour raises; it stops at 30000, as the
- * current HP is a 16-bit number. Assembled from src/asm/hl3_hp_cap.s, placed right after SKILL_LEVELS (0x60340).
+ * current HP is a 16-bit number. Assembled from src/asm/hl3_hp_cap.s, placed right after SKILL_LEVELS (0x6034c).
  */
 const HP_CAP = hex("10b5041c044b9847a06b044a904200dda26310bc08bc18470190040030750000");
 /**
  * A hit's damage (0x4bca0) is each part's attack × (100 + skill bonus) ÷ 100 less the monster's defence, divided by
  * the hits. With the defences 20 times as high a plain attack was nearly always below them and did 1; this puts the
  * division (0x5a4b0) behind a floor of half the attack. Assembled from src/asm/hl3_damage_floor.s, placed right after
- * HP_CAP (0x60360).
+ * HP_CAP (0x6036c).
  */
 const DAMAGE_FLOOR = hex("5310984200da181c004b1847b1a40500");
+/**
+ * A hit's damage up to 1000000 instead of 30000: the attacks (0x4de90 and 0x4e85c on) and the damage a monster takes
+ * (0x3863c) keep it in 32 bits instead of cutting it to 16, and the HP takes a twentieth of it (MONSTERS_X20), at most
+ * 32767, all of any monster's HP. The damage number over the monster and what the hero drains back, which the game
+ * keeps in 16 bits, stop at 32767. Assembled from src/asm/hl3_damage_32.s, placed right after DAMAGE_FLOOR (0x6037c).
+ */
+const DAMAGE_32 = hex("4068aa3305e0381c0549884200dc011c704708b4024b984200dd181c08bc7047ff7f0000");
 /**
  * The calls into the code above: `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`; `ldrb r3, [r5, #9]; adds r3, #1` at
  * 0x13132 → `bl` REFINE_STEP.
@@ -192,21 +199,43 @@ const CODE_CALLS: readonly ThumbPatch[] = [
   [0x386d8, 0xffa3, 0xfde2],
   // `cmp r3, #5; ble` at 0x4faec and 0x4fbb4 → `bl` the checks; passives: `cmp r3, #5` and `movs r3, #5` → 20.
   [0x4faec, 0x2b05, 0xf010],
-  [0x4faee, 0xdd04, 0xfbf4],
+  [0x4faee, 0xdd04, 0xfbfa],
   [0x4fbb4, 0x2b05, 0xf010],
-  [0x4fbb6, 0xdd0b, 0xfb92],
+  [0x4fbb6, 0xdd0b, 0xfb98],
   [0x4fc98, 0x2b05, 0x2b14],
   [0x4fc9c, 0x2305, 0x2314],
   // The skill window's `bl 0x415c4` at 0x4391a → `bl` the boxes.
   [0x4391a, 0xf7fd, 0xf01c],
-  [0x4391c, 0xfe53, 0xfcee],
+  [0x4391c, 0xfe53, 0xfcf4],
   // The damage's three divisions (`bl` the veneers at 0x4bdde, 0x4be42 and 0x4be54) → `bl` the damage floor.
   [0x4bdde, 0xf00e, 0xf014],
-  [0x4bde0, 0xfc87, 0xfabf],
+  [0x4bde0, 0xfc87, 0xfac5],
   [0x4be42, 0xf00e, 0xf014],
-  [0x4be44, 0xfc59, 0xfa8d],
+  [0x4be44, 0xfc59, 0xfa93],
   [0x4be54, 0xf00e, 0xf014],
-  [0x4be56, 0xfc52, 0xfa84],
+  [0x4be56, 0xfc52, 0xfa8a],
+  // Damage in 32 bits (DAMAGE_32): the cap 30000 → 1000000; the 16-bit casts after 0x4bca0 in both attacks, at the
+  // call of 0x3863c and in it → `movs`/`adds`/`nop`; the damage number and the drains → `bl` the code.
+  [0x4beac, 0x7530, 0x4240],
+  [0x4beae, 0x0000, 0x000f],
+  [0x4e128, 0x0400, 0x0000],
+  [0x4e12a, 0x0c00, 0x46c0],
+  [0x4e1b6, 0x040a, 0x1c0a],
+  [0x4e1b8, 0x1412, 0x46c0],
+  [0x4e860, 0x0400, 0x1c07],
+  [0x4e862, 0x0c07, 0x46c0],
+  [0x4e8d8, 0x043a, 0x1c3a],
+  [0x4e8dc, 0x1412, 0x46c0],
+  [0x3863e, 0x0412, 0x0012],
+  [0x38642, 0x0c12, 0x46c0],
+  [0x386d2, 0x0409, 0x0009],
+  [0x386d4, 0x1409, 0x46c0],
+  [0x386fc, 0x8880, 0xf027],
+  [0x386fe, 0x33aa, 0xfe3e],
+  [0x4e210, 0x0401, 0xf012],
+  [0x4e212, 0x1409, 0xf8b8],
+  [0x4e936, 0x0439, 0xf011],
+  [0x4e938, 0x1409, 0xfd24],
 ];
 /** The section this edition's code is added to: .hl3normal (the update's own code, at 0x60000). */
 const CODE_SECTION = 0x60000;
@@ -342,7 +371,7 @@ export function sessionGameArchive(appId: string, archive: Uint8Array, width = 2
   const at = 0x34 + 0x18;
   if (!binary || binary.length < at + 4) return archive;
   if (new DataView(binary.buffer, binary.byteOffset, binary.byteLength).getUint32(at, true) !== 0xe3a020f0) return archive;
-  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS, ...HP_CAP, ...DAMAGE_FLOOR])) ?? binary.slice();
+  const next = withCode(binary, REFINE_BONUS_AT, Uint8Array.from([...REFINE_BONUS, ...REFINE_STEP, ...MONSTERS_X20, ...SKILL_LEVELS, ...HP_CAP, ...DAMAGE_FLOOR, ...DAMAGE_32])) ?? binary.slice();
   applyThumb(next, SESSION_RULES);
   if (next.length > binary.length) applyThumb(next, CODE_CALLS);
   if (width !== 240) {

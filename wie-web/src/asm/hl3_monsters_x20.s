@@ -19,13 +19,13 @@ attack:
     bx lr
 
 @ hp: entered from the damage a monster takes (0x3863c) in place of its call to 0x38620(monster, change), which adds
-@ the change (s16) to the monster's HP. Passes on a twentieth of it, rounded at random in proportion (the game's
-@ rand(0, 19), 0x1bfa0), as if the monster had 20 times its HP.
+@ the change (s16) to the monster's HP. The damage reaches it in 32 bits (up to 1000000, see hl3_damage_32.s); it
+@ passes on a twentieth of it, rounded at random in proportion (the game's rand(0, 19), 0x1bfa0), as if the monster had
+@ 20 times its HP, and at most 32767, which takes all of any monster's HP.
 hp:
     push {r0, r4, r5, lr}
-    lsls r4, r1, #16
-    asrs r4, r4, #16
-    asrs r5, r4, #31
+    asrs r5, r1, #31
+    adds r4, r1, #0
     eors r4, r4, r5
     subs r4, r4, r5             @ the change's size
     movs r0, #0
@@ -33,9 +33,14 @@ hp:
     ldr r3, =0x1bfa1
     blx r3
     adds r0, r0, r4
-    ldr r1, =52429              @ x / 20 = x × 52429 >> 20 for x below 65556
-    muls r0, r1, r0
-    lsrs r0, r0, #20
+    movs r1, #20
+    ldr r3, =0x5a4b1            @ the game's division
+    blx r3
+    ldr r1, =32767
+    cmp r0, r1
+    ble 1f
+    adds r0, r1, #0
+1:
     eors r0, r0, r5
     subs r1, r0, r5             @ with the change's sign
     pop {r0, r4, r5}
@@ -43,4 +48,5 @@ hp:
     mov lr, r3
     ldr r3, =0x38621
     bx r3
+    .align 2
     .ltorg
