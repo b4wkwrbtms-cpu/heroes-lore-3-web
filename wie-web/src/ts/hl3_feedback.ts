@@ -2,9 +2,13 @@ import type { CheatApi } from "./backend";
 import { Hl3HitTracker } from "./hl3_hits";
 import { loadGamePreference, storeGamePreference } from "./game_preferences";
 import { pixelPen } from "./pixel_fx";
+import { drawArmour, hasAura } from "./hl3_armour_aura";
+import { type ArmourPieces, armourPieces } from "./hl3_refine_glow";
 import { CAST_MS, darkDim, waveFlash, drawCast, drawImpact, HITS_MS, Hl3SkillWatch, IMPACT_MS, type SkillCast, type SkillKind } from "./hl3_skill_fx";
 
 const PREF = "wie_hl3_hit_effects";
+/** The sprite the camera follows: the hero (its map position, s16 at +0x10/0x12, is where its feet are). */
+const FOLLOWED = 0x01503ab0 + 0x9ba8;
 const LIFETIME = 360;
 const MAX_HITS = 12;
 /** A hit nudges the picture: SHAKE game pixels at first, gone after SHAKE_MS. */
@@ -41,6 +45,9 @@ export class Hl3Feedback {
   private casts: { cast: SkillCast; born: number; seed: number }[] = [];
   private impacts: { kind: SkillKind; refine: number; x: number; y: number; born: number; seed: number }[] = [];
   private lastCast: { cast: SkillCast; at: number } | undefined;
+  /** The hero's feet and its armour pieces' refinements, for their lights (see hl3_armour_aura.ts). */
+  private readonly hero = { x: 0, y: 0, walking: false };
+  private armour: ArmourPieces | undefined;
   private seed = 1;
   private enabled = true;
   private disposed = false;
@@ -108,6 +115,16 @@ export class Hl3Feedback {
         this.clearEffects();
         return;
       }
+      const read = (address: number, width = 4) => api.read(address, width, false);
+      const sprite = read(FOLLOWED);
+      this.armour = sprite >= 0x40000000 && sprite < 0x50000000 ? armourPieces(read) : undefined;
+      if (this.armour && hasAura(this.armour)) {
+        const x = (read(sprite + 0x10, 2) << 16) >> 16, y = (read(sprite + 0x12, 2) << 16) >> 16;
+        this.hero.walking = x !== this.hero.x || y !== this.hero.y;
+        this.hero.x = x;
+        this.hero.y = y;
+        this.start();
+      }
       for (const cast of this.skills.sample(api)) {
         const now = performance.now();
         this.casts.push({ cast, born: now, seed: this.seed++ });
@@ -161,6 +178,11 @@ export class Hl3Feedback {
     const pen = pixelPen(ctx, view.x, view.y);
     const { line, ring, star } = pen;
     let active = false;
+    // Refined armour's lights about the hero, under everything else.
+    if (this.armour && hasAura(this.armour)) {
+      drawArmour(ctx, pen, this.hero, this.armour, now);
+      active = true;
+    }
     // The soulmaster's skills: the screen dims as 암흑 bursts and flashes as 파동 does, then the casts and impacts.
     this.casts = this.casts.filter(({ born }) => now - born < CAST_MS);
     this.impacts = this.impacts.filter(({ born }) => now - born < IMPACT_MS);
@@ -182,7 +204,7 @@ export class Hl3Feedback {
     }
     for (const { cast, born, seed } of this.casts) drawCast(ctx, pen, cast, (now - born) / CAST_MS, seed);
     for (const { kind, refine, x, y, born, seed } of this.impacts) drawImpact(ctx, pen, kind, refine, x, y, (now - born) / IMPACT_MS, seed);
-    active = this.casts.length > 0 || this.impacts.length > 0;
+    active = active || this.casts.length > 0 || this.impacts.length > 0;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "lighter";
     for (const hit of this.hits) {
@@ -241,6 +263,7 @@ export class Hl3Feedback {
     this.casts = [];
     this.impacts = [];
     this.lastCast = undefined;
+    this.armour = undefined;
     this.shakeFrom = -Infinity;
     this.game.parentElement!.style.translate = "";
     if (!this.canvas.hidden && this.context) {

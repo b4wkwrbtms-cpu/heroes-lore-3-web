@@ -33,6 +33,8 @@ const REFINE = 0x31;
 const SOUL_DARK = 9;
 const SOUL_HOLY = 10;
 const CATEGORY = 0x22;
+/** The hero's body, hands and legs, and the armour piece each shines with. */
+const ARMOUR_LAYERS: readonly [number, "body" | "hands" | "feet"][] = [[1, "body"], [2, "hands"], [3, "feet"]];
 
 export type Rgb = [number, number, number];
 
@@ -67,6 +69,28 @@ const smooth = (x: number): number => {
 export const tierColours = (refine: number): { dark: Rgb; light: Rgb } | undefined => {
   const tier = tierOf(refine);
   return tier < 0 ? undefined : TIERS[tier];
+};
+
+/** The refinement of each worn armour piece (0 when not worn). */
+export interface ArmourPieces {
+  head: number;
+  body: number;
+  hands: number;
+  feet: number;
+  shield: number;
+}
+/** Armour categories: headgear (머리띠, 투구), body armour, gloves (손목보호대), shoes and the shield. */
+const PIECES: readonly [keyof ArmourPieces, number][] = [["head", 0], ["body", 1], ["hands", 2], ["feet", 3], ["shield", 11]];
+
+export const armourPieces = (read: (address: number, width?: number) => number): ArmourPieces => {
+  const pieces: ArmourPieces = { head: 0, body: 0, hands: 0, feet: 0, shield: 0 };
+  for (let slot = 0; slot < HL3.EQUIP_SLOTS; slot++) {
+    const record = HL3.EQUIP + HL3.RECORD * slot;
+    const piece = PIECES.find(([, category]) => category === read(record + CATEGORY, 2));
+    const refine = read(record + REFINE, 1);
+    if (piece && refine !== 0xff) pieces[piece[0]] = Math.min(99, refine);
+  }
+  return pieces;
 };
 
 /** Which of TIERS a refinement is in; -1 for none. */
@@ -125,6 +149,37 @@ export const effectColours = (colours: readonly number[], refine: number): numbe
     const over = Math.max(0, Math.max(...scaled) - 255) / 255;
     return rgb565(mix(c, mix(scaled, [255, 255, 255], Math.min(1, over)), strength));
   });
+};
+
+/**
+ * The colours of the hero's body, hands or legs for the armour piece over them refined `refine` times, `seconds` into the
+ * shine's cycle: the clothes keep their own colours, their light shades (the edges the light catches) take the
+ * refinement's colour, and a band of light runs over them from the dark shades to the light ones. Skin (warm, light,
+ * not much colour) only takes the band.
+ */
+export const armourColours = (colours: readonly number[], refine: number, seconds: number): number[] => {
+  const tier = tierOf(refine);
+  if (tier < 0) return [...colours];
+  const { dark, light } = TIERS[tier];
+  const strength = 0.45 + 0.07 * tier;
+  const shades = colours
+    .map((colour, index) => ({ index, colour: rgb(colour) }))
+    .filter(({ index, colour }) => colours[index] !== TRANSPARENT && luma(colour) > 0.06)
+    .sort((a, b) => luma(a.colour) - luma(b.colour));
+  const out = [...colours];
+  const period = 3 - 0.25 * tier;
+  const band = (seconds / period % 1) * (shades.length + 4) - 2;
+  shades.forEach(({ index, colour }, rank) => {
+    const l = luma(colour), [r, g, b] = colour;
+    const skin = r > g && g > b && r - b > 40 && r - b < 150 && l > 0.45;
+    // The refinement's colour at this shade's lightness (a little lighter), for the light shades only.
+    const hue = mix(dark, light, smooth((l - 0.3) / 0.6));
+    const lit = hue.map(v => Math.min(255, v * (l + 0.08) / Math.max(luma(hue), 0.01))) as Rgb;
+    const tinted = skin ? colour : mix(colour, lit, strength * smooth((l - 0.4) / 0.35));
+    const shine = Math.exp(-((rank - band) ** 2) / 0.8) * (0.25 + 0.2 * tier / (TIERS.length - 1));
+    out[index] = rgb565(mix(tinted, [255, 255, 255], shine));
+  });
+  return out;
 };
 
 /** Colours 12 (sparkles) and 13 (outline): the refinement's colour, the outline breathing between dim and bright. */
@@ -215,6 +270,14 @@ export class Hl3RefineGlow {
     const first = read(HL3.WEAPON_A, 1), second = read(HL3.WEAPON_B, 1);
     const soulmaster = [first, second].includes(SOUL_DARK) && [first, second].includes(SOUL_HOLY);
     const layers: [number, number, number][] = soulmaster ? [[5, 4, first], [9, 8, second]] : [[5, 4, first]];
+    // The hero's body, hands and legs (layers 1-3) shine with the body armour, gloves and shoes.
+    const armour = armourPieces(read);
+    for (const [layer, piece] of ARMOUR_LAYERS) {
+      this.pictures(read, layer, (_width, _height, data, copy, count) => {
+        const own = Array.from({ length: count }, (_, k) => read(data + 9 + 2 * k, 2));
+        put(copy, littleEndian(armourColours(own, armour[piece], seconds)));
+      });
+    }
     for (const [weapon, effects, category] of layers) {
       const refine = Math.min(99, this.refine(read, category));
       this.pictures(read, weapon, (width, height, data, copy, count) => {

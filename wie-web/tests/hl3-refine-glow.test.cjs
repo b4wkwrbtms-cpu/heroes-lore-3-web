@@ -113,3 +113,29 @@ test("attack and skill effects take the refinement's colour, keeping their shadi
   glow.sample(api, 0);
   FIRE.forEach((colour, k) => assert.equal(copy(k), colour, `colour ${k} back`));
 });
+
+test("the body's clothes take the body armour's refinement, skin keeps its colour, and all comes back without it", () => {
+  const { api, write } = game(0);
+  const BODY = 0x42300000, BODY_DATA = 0x42400000, BODY_COPY = 0x42500000;
+  /** Transparent, black, dark and light grey cloth, skin. */
+  const CLOTH = [0xf81f, 0x0000, 0x4208, 0xbdf7, 0xfd75];
+  write(STATE + 0x9bdc + 4 * 1, BODY, 4);
+  write(BODY, 4, 2); write(BODY + 2, 2, 2); write(BODY + 6, CLOTH.length, 2);
+  write(BODY + 8, BODY_DATA, 4); write(BODY + 12, BODY_COPY, 4);
+  CLOTH.forEach((colour, k) => { write(BODY_DATA + 9 + 2 * k, colour, 2); write(BODY_COPY + 2 * k, colour, 2); });
+  const copy = k => api.read(BODY_COPY + 2 * k, 2);
+  // Body armour (category 1) at +20, violet, and gloves (2) at +60 in slots 3 and 4. The rest is empty.
+  for (let slot = 1; slot < 10; slot++) if (slot !== 6) write(EQUIP + slot * 60 + 0x22, 0xff, 2);
+  write(EQUIP + 3 * 60 + 0x22, 1, 2); write(EQUIP + 3 * 60 + 0x31, 20);
+  write(EQUIP + 4 * 60 + 0x22, 2, 2); write(EQUIP + 4 * 60 + 0x31, 60);
+  const glow = new Hl3RefineGlow();
+  glow.sample(api, 0);
+  assert.deepEqual([copy(0), copy(1)], [0xf81f, 0x0000], "transparent and black kept");
+  const light = copy(3);
+  assert.ok((light & 31) > ((light >> 5) & 63) / 2, "light cloth turned towards violet");
+  const skin = copy(4);
+  assert.ok((skin >> 11) >= (skin & 31), "skin stays warm");
+  write(EQUIP + 3 * 60 + 0x31, 0); write(EQUIP + 4 * 60 + 0x31, 0);
+  glow.sample(api, 0);
+  CLOTH.forEach((colour, k) => assert.equal(copy(k), colour, `colour ${k} back`));
+});

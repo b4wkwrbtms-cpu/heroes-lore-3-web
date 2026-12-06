@@ -121,9 +121,12 @@ function presentation(count = 1) {
   document.querySelector = () => document.modal ? {} : null;
   const localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) };
   const preferences = load("game_preferences", { window: { localStorage } });
+  const glow = load("hl3_refine_glow", { require: () => load("hl3") });
+  const aura = load("hl3_armour_aura", { require: name => name === "./hl3_refine_glow" ? glow : {} });
   const { Hl3Feedback } = load("hl3_feedback", {
     require: name => name === "./game_preferences" ? preferences : name === "./pixel_fx" ? pixelFx
-      : name === "./hl3_skill_fx" ? { Hl3SkillWatch: class { sample() { return []; } } } : { Hl3HitTracker },
+      : name === "./hl3_skill_fx" ? { Hl3SkillWatch: class { sample() { return []; } } }
+      : name === "./hl3_refine_glow" ? glow : name === "./hl3_armour_aura" ? aura : { Hl3HitTracker },
     document, AbortController,
     window: { devicePixelRatio: 3, matchMedia: () => reduced },
     ResizeObserver: class {
