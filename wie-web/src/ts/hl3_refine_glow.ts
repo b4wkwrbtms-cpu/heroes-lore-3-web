@@ -47,9 +47,9 @@ const TIERS: readonly { from: number; dark: Rgb; light: Rgb; strength: number }[
   { from: 1, dark: [150, 170, 205], light: [240, 248, 255], strength: 0.3 }, // 은빛
   { from: 6, dark: [40, 120, 255], light: [170, 235, 255], strength: 0.6 }, // 푸른빛
   { from: 18, dark: [140, 60, 255], light: [235, 195, 255], strength: 0.66 }, // 보랏빛
-  { from: 30, dark: [235, 40, 55], light: [255, 205, 160], strength: 0.72 }, // 붉은빛
-  { from: 42, dark: [240, 150, 20], light: [255, 240, 165], strength: 0.8 }, // 금빛
-  { from: 54, dark: [255, 170, 30], light: [255, 252, 215], strength: 0.9 }, // 찬란한 금빛
+  { from: 30, dark: [20, 185, 105], light: [185, 255, 215], strength: 0.72 }, // 에메랄드빛
+  { from: 42, dark: [240, 185, 15], light: [255, 248, 170], strength: 0.8 }, // 노란 금빛
+  { from: 54, dark: [230, 15, 30], light: [255, 105, 75], strength: 0.9 }, // 진홍빛
 ];
 
 const heap = (p: number): boolean => p >= HL3.HEAP_LO && p < HL3.HEAP_HI;
