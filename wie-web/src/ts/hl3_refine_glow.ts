@@ -212,9 +212,9 @@ export class Hl3RefineGlow {
     const seconds = now / 1000;
     // The first weapon and its effects are on layers 5 and 4. A soulmaster (dark stone, category 9, and holy stone,
     // 10) draws the holy stone and its effects from layers 9 and 8 (animation set 2, 0x1ba98).
-    const first = read(HL3.WEAPON_A, 1);
-    const layers: [number, number, number][] = [[5, 4, first]];
-    if (first === SOUL_DARK) layers.push([9, 8, SOUL_HOLY]);
+    const first = read(HL3.WEAPON_A, 1), second = read(HL3.WEAPON_B, 1);
+    const soulmaster = [first, second].includes(SOUL_DARK) && [first, second].includes(SOUL_HOLY);
+    const layers: [number, number, number][] = soulmaster ? [[5, 4, first], [9, 8, second]] : [[5, 4, first]];
     for (const [weapon, effects, category] of layers) {
       const refine = Math.min(99, this.refine(read, category));
       this.pictures(read, weapon, (width, height, data, copy, count) => {

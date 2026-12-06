@@ -8,9 +8,9 @@ import { type Rgb, tierColours } from "./hl3_refine_glow";
  * grid over the game's own effect, in the colour of the stone's refinement.
  *
  * A skill's record is 8 bytes (level, then 1 while it is being used, …): a class's first weapon's nine from
- * state + 0x180, its second weapon's nine from state + 0x1c8. A soulmaster (dark stone first, category 9) has 암흑 and
- * 파동 second in each. The hero is the sprite the camera follows (state + 0x9ba8; 0x16280), at its map position
- * (s16 at sprite + 0x10/0x12).
+ * state + 0x180, its second weapon's nine from state + 0x1c8 (the weapons' categories at HL3.WEAPON_A and WEAPON_B). A
+ * soulmaster's weapons are the dark stone (category 9) and holy stone (10), whose second skills are 암흑 and 파동. The
+ * hero is the sprite the camera follows (state + 0x9ba8; 0x16280), at its map position (s16 at sprite + 0x10/0x12).
  *
  * 암흑, "the darkness inside the enemy explodes": darkness gathers into the hero's hands; on each enemy it hits, a rift
  * tears open down the middle of it, the dark is drawn in and bursts out in jagged shards with a ring of darkness, and
@@ -50,9 +50,15 @@ export class Hl3SkillWatch {
 
   sample(api: Pick<CheatApi, "read">): SkillCast[] {
     const read = (address: number, width = 4) => api.read(address, width, false);
-    if (read(HL3.WEAPON_A, 1) !== SOUL_DARK) return [];
+    // A soulmaster's two weapons are the dark and holy stones, in either order: each weapon's skills are in its block.
+    const first = read(HL3.WEAPON_A, 1), second = read(HL3.WEAPON_B, 1);
+    const block = (category: number) => first === category ? SKILLS : second === category ? SECOND_SKILLS : 0;
+    const dark = block(SOUL_DARK), holy = block(SOUL_HOLY);
+    if (!dark && !holy) return [];
     const casts: SkillCast[] = [];
-    for (const [kind, record, category] of [["dark", SKILLS + 8, SOUL_DARK], ["wave", SECOND_SKILLS + 8, SOUL_HOLY]] as const) {
+    for (const [kind, skills, category] of [["dark", dark, SOUL_DARK], ["wave", holy, SOUL_HOLY]] as const) {
+      if (!skills) continue;
+      const record = skills + 8;
       const using = read(record + IN_USE, 1) === 1;
       if (using && !this.using[kind]) {
         const hero = read(FOLLOWED);

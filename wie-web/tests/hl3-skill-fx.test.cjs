@@ -31,7 +31,7 @@ function soulmaster() {
     for (let i = 0; i < width; i++) n |= (bytes.get(address + i) ?? 0) << (8 * i);
     return n >>> 0;
   };
-  write(0x01503b59, 9);
+  write(0x01503b59, 9); write(0x01503b5a, 10);
   write(EQUIP + 0x22, 9, 2); write(EQUIP + 0x31, 40);
   write(EQUIP + 6 * 60 + 0x22, 10, 2); write(EQUIP + 6 * 60 + 0x31, 0xff);
   write(STATE + 0x9ba8, HERO, 4); write(HERO + 0x10, 120, 2); write(HERO + 0x12, 0xfff6, 2);
@@ -49,7 +49,7 @@ test("암흑 and 파동 are noticed once as they start, at the hero, with their 
   write(STATE + 0x1c8 + 8 + 1, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(watch.sample(api))), [{ kind: "wave", x: 120, y: -10, refine: 0 }]);
   // Another class's skills in the same records are not the soulmaster's.
-  write(0x01503b59, 4);
+  write(0x01503b59, 4); write(0x01503b5a, 5);
   write(STATE + 0x1c8 + 8 + 1, 0);
   write(STATE + 0x180 + 8 + 1, 1);
   assert.equal(watch.sample(api).length, 0);
@@ -59,4 +59,14 @@ test("the skills take the stone's refinement colour, and their own without one",
   assert.notEqual(skillColours("dark", 0).rim, skillColours("dark", 40).rim);
   assert.equal(skillColours("dark", 0).core, skillColours("dark", 40).core, "darkness stays dark");
   assert.equal(skillColours("wave", 60).core, "rgb(255,255,255)", "light stays white at its core");
+});
+
+test("with the holy stone first, 파동 is in the first weapon's skills and 암흑 in the second's", () => {
+  const { api, write } = soulmaster();
+  write(0x01503b59, 10); write(0x01503b5a, 9);
+  const watch = new Hl3SkillWatch();
+  write(STATE + 0x180 + 8 + 1, 1);
+  assert.equal(watch.sample(api)[0].kind, "wave");
+  write(STATE + 0x1c8 + 8 + 1, 1);
+  assert.equal(watch.sample(api)[0].kind, "dark");
 });
