@@ -179,10 +179,19 @@ const DAMAGE_FLOOR = hex("5310984200da181c004b1847b1a40500");
 /**
  * A hit's damage up to 1000000 instead of 30000: the attacks (0x4de90 and 0x4e85c on) and the damage a monster takes
  * (0x3863c) keep it in 32 bits instead of cutting it to 16, and the HP takes a twentieth of it (MONSTERS_X20), at most
- * 32767, all of any monster's HP. The damage number over the monster and what the hero drains back, which the game
- * keeps in 16 bits, stop at 32767. Assembled from src/asm/hl3_damage_32.s, placed right after DAMAGE_FLOOR (0x6037c).
+ * 32767, all of any monster's HP. The number over a monster is 16 bits: above 32767 it holds 32767 and the damage is
+ * kept beside the code (`big`, a word for each monster), where the game's number drawing (0x1ff8) takes it from, so it
+ * shows every digit. What the hero drains back stops at 32767. Assembled from src/asm/hl3_damage_32.s, placed right
+ * after DAMAGE_FLOOR (0x6037c).
  */
-const DAMAGE_32 = hex("4068aa3305e0381c0549884200dc011c704708b4024b984200dd181c08bc7047ff7f0000");
+const DAMAGE_32 = hex(
+  "06b44068d9088906090e11a25050aa3306bc14e00023f35e03b40c48834206d1f01fa338c0088006000e09a10b5803bc7047381c05498842"
+  + "00dc011c704708b4024b984200dd181c08bc7047ff7f00000000000000000000000000000000000000000000000000000000000000000000"
+  + "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  + "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  + "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  + "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+);
 /**
  * The calls into the code above: `bl 0x49000` at 0x4f3e4 → `bl REFINE_BONUS_AT`; `ldrb r3, [r5, #9]; adds r3, #1` at
  * 0x13132 → `bl` REFINE_STEP.
@@ -215,7 +224,7 @@ const CODE_CALLS: readonly ThumbPatch[] = [
   [0x4be54, 0xf00e, 0xf014],
   [0x4be56, 0xfc52, 0xfa8a],
   // Damage in 32 bits (DAMAGE_32): the cap 30000 → 1000000; the 16-bit casts after 0x4bca0 in both attacks, at the
-  // call of 0x3863c and in it → `movs`/`adds`/`nop`; the damage number and the drains → `bl` the code.
+  // call of 0x3863c and in it → `movs`/`adds`/`nop`; the number over the monster and the drains → `bl` the code.
   [0x4beac, 0x7530, 0x4240],
   [0x4beae, 0x0000, 0x000f],
   [0x4e128, 0x0400, 0x0000],
@@ -233,9 +242,24 @@ const CODE_CALLS: readonly ThumbPatch[] = [
   [0x386fc, 0x8880, 0xf027],
   [0x386fe, 0x33aa, 0xfe3e],
   [0x4e210, 0x0401, 0xf012],
-  [0x4e212, 0x1409, 0xf8b8],
+  [0x4e212, 0x1409, 0xf8ce],
   [0x4e936, 0x0439, 0xf011],
-  [0x4e938, 0x1409, 0xfd24],
+  [0x4e938, 0x1409, 0xfd3a],
+  // The number drawing's seven `movs rN, #0; ldrsh r3, [r6, rN]` → `bl` the value.
+  [0x2034, 0x2100, 0xf05e],
+  [0x2036, 0x5e73, 0xf9ac],
+  [0x2052, 0x2200, 0xf05e],
+  [0x2054, 0x5eb3, 0xf99d],
+  [0x2074, 0x2100, 0xf05e],
+  [0x2076, 0x5e73, 0xf98c],
+  [0x208e, 0x2200, 0xf05e],
+  [0x2090, 0x5eb3, 0xf97f],
+  [0x20b0, 0x2100, 0xf05e],
+  [0x20b2, 0x5e73, 0xf96e],
+  [0x20cc, 0x2200, 0xf05e],
+  [0x20ce, 0x5eb3, 0xf960],
+  [0x20ea, 0x2400, 0xf05e],
+  [0x20ec, 0x5f33, 0xf951],
 ];
 /** The section this edition's code is added to: .hl3normal (the update's own code, at 0x60000). */
 const CODE_SECTION = 0x60000;
