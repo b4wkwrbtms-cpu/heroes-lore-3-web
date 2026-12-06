@@ -278,83 +278,108 @@ const drawDarkImpact = (ctx: CanvasRenderingContext2D, pen: Pen, refine: number,
   ctx.globalAlpha = 1;
 };
 
+/** How bright 파동 makes the screen `ms` after its hit: a flash as the light bursts. */
+export const waveFlash = (ms: number): number => Math.max(0, 1 - Math.abs(ms - 200) / 110);
+
 const drawWaveImpact = (ctx: CanvasRenderingContext2D, pen: Pen, refine: number, x: number, y: number, t: number, seed: number): void => {
   const { core, mid, rim } = skillColours("wave", refine);
   const ms = t * IMPACT_MS;
   ctx.globalCompositeOperation = "lighter";
-  // 0-200 ms: streams of light spiral in onto the enemy from all round.
+  // 0-200 ms: the flow of light. Thick streams wind in onto the enemy from all round, and a ring of light closes on it.
   if (ms < 210) {
     const k = ms / 200;
-    for (let i = 0; i < 10; i++) {
-      const angle = seed + i * 0.6283 + (1 - k) * 0.9;
-      const head = 44 * (1 - easeOut(k)) + 2;
-      const back = angle + 0.3;
-      const tx = x + Math.cos(back) * (head + 14), ty = y + Math.sin(back) * (head + 14) * 0.7;
+    for (let i = 0; i < 8; i++) {
+      const angle = seed + i * 0.7854 + (1 - k) * 1.2;
+      const head = 46 * (1 - easeOut(k)) + 2;
+      const back = angle + 0.45;
+      const tx = x + Math.cos(back) * (head + 18), ty = y + Math.sin(back) * (head + 18) * 0.7;
       const hx = x + Math.cos(angle) * head, hy = y + Math.sin(angle) * head * 0.7;
       ctx.globalAlpha = 1;
       ctx.fillStyle = rim;
-      taper(pen, tx, ty, hx, hy, 1, 3);
+      taper(pen, tx, ty, hx, hy, 1, 5);
       ctx.fillStyle = mid;
-      taper(pen, (tx + hx * 2) / 3, (ty + hy * 2) / 3, hx, hy, 1, 2);
+      taper(pen, (tx + hx * 2) / 3, (ty + hy * 2) / 3, hx, hy, 1, 3);
       ctx.fillStyle = core;
-      pen.dot(hx, hy, 2);
+      pen.dot(hx, hy, 3);
     }
-    // The light gathering in the middle.
+    const closing = 40 * (1 - easeOut(k)) + 4;
+    ctx.fillStyle = rim;
+    pen.ring(x, y, closing + 1, (closing + 1) * 0.6);
     ctx.fillStyle = mid;
-    disc(pen, x, y, 2 + 5 * k, 1 + 4 * k, true);
+    pen.ring(x, y, closing, closing * 0.6);
+    // The light gathering in the middle into a ball.
+    ctx.fillStyle = rim;
+    disc(pen, x, y, 2 + 6 * k, 2 + 5 * k);
+    ctx.fillStyle = mid;
+    disc(pen, x, y, 1 + 4 * k, 1 + 3 * k);
     ctx.fillStyle = core;
     disc(pen, x, y, 1 + 2 * k, 1 + 2 * k);
   }
-  // 170-300 ms: a pillar of light comes down onto the enemy.
-  if (ms > 170 && ms < 320) {
-    const k = (ms - 170) / 150;
-    const top = y - 70 * (1 - easeOut(k * 2));
-    const w = Math.max(1, Math.round(3 * (1 - k)));
-    ctx.globalAlpha = step(1 - k);
-    ctx.fillStyle = rim;
-    taper(pen, x, top, x, y, 1, w + 2);
-    ctx.fillStyle = core;
-    taper(pen, x, top + 6, x, y, 1, w);
-  }
   if (ms < 190) return;
+  // From 190 ms: the gathered light bursts out of the enemy.
   const k = (ms - 190) / (IMPACT_MS - 190);
-  // A flash: a white core and a long cross of light, shrinking.
-  if (k < 0.45) {
-    const c = 1 - k / 0.45;
-    ctx.globalAlpha = step(c);
+  const out = easeOut(k * 1.3);
+  const fade = step(1 - k);
+  // A sphere of light swelling and thinning out, white at its heart, rimmed in the stone's colour.
+  const r = 7 + 22 * out;
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = rim;
+  disc(pen, x, y, r, r * 0.62, k > 0.15);
+  ctx.fillStyle = mid;
+  disc(pen, x, y, r * 0.7 * (1 - k * 0.6), r * 0.43 * (1 - k * 0.6), k > 0.3);
+  ctx.fillStyle = core;
+  if (k < 0.55) disc(pen, x, y, r * 0.4 * (1 - k / 0.55), r * 0.25 * (1 - k / 0.55));
+  ctx.fillStyle = core;
+  pen.ring(x, y, r + 1, r * 0.62 + 1);
+  if (k < 0.6) {
+    ctx.fillStyle = rim;
+    pen.ring(x, y, r + 3, r * 0.62 + 2);
+  }
+  // Thick rays of light, long and short by turns, white down their middles, sharp tips.
+  for (let i = 0; i < 8; i++) {
+    const angle = seed * 0.5 + i * 0.7854;
+    const length = (i % 2 ? 20 : 34) * out * (1 - 0.35 * k);
+    const ex = x + Math.cos(angle) * length, ey = y + Math.sin(angle) * length * 0.7;
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = rim;
+    taper(pen, x, y, ex, ey, i % 2 ? 4 : 6, 1);
     ctx.fillStyle = mid;
-    disc(pen, x, y, 3 + 9 * c, 2 + 6 * c, true);
+    taper(pen, x, y, ex, ey, i % 2 ? 2 : 4, 1);
     ctx.fillStyle = core;
-    disc(pen, x, y, 1 + 6 * c, 1 + 4 * c);
-    taper(pen, x - 30 * c, y, x, y, 1, 3);
-    taper(pen, x + 30 * c, y, x, y, 1, 3);
-    taper(pen, x, y - 24 * c, x, y, 1, 3);
-    taper(pen, x, y + 18 * c, x, y, 1, 3);
-    ctx.fillStyle = rim;
-    pen.star(x, y, 16 * c, 4);
+    taper(pen, x, y, (x + ex) / 2, (y + ey) / 2, 2, 1);
+    if (k < 0.5) pen.dot(ex, ey, 1);
   }
-  // Three waves of light spreading out, one after another, two pixels thick.
-  for (let w = 0; w < 3; w++) {
-    const kk = (k - w * 0.13) / (1 - w * 0.13);
+  // The first instant: a long cross of light through the enemy.
+  if (k < 0.3) {
+    const c = 1 - k / 0.3;
+    ctx.globalAlpha = step(c);
+    ctx.fillStyle = core;
+    taper(pen, x - 44 * c, y, x, y, 1, 4);
+    taper(pen, x + 44 * c, y, x, y, 1, 4);
+    taper(pen, x, y - 34 * c, x, y, 1, 4);
+    taper(pen, x, y + 24 * c, x, y, 1, 4);
+  }
+  // Two waves of light spreading out behind the burst, two pixels thick.
+  for (let w = 0; w < 2; w++) {
+    const kk = (k - 0.1 - w * 0.15) / (0.9 - w * 0.15);
     if (kk <= 0 || kk >= 1) continue;
-    const r = 5 + 38 * easeOut(kk);
-    ctx.globalAlpha = step((1 - kk) * (1 - w * 0.15));
-    ctx.fillStyle = w === 0 ? core : mid;
-    pen.ring(x, y, r, r * 0.6);
-    ctx.fillStyle = rim;
-    pen.ring(x, y, r - 1.5, (r - 1.5) * 0.6);
-    if (w === 0 && kk < 0.5) pen.ring(x, y, r + 1.5, (r + 1.5) * 0.6);
+    const rr = 10 + 36 * easeOut(kk);
+    ctx.globalAlpha = step((1 - kk) * (1 - w * 0.2));
+    ctx.fillStyle = w ? rim : mid;
+    pen.ring(x, y, rr, rr * 0.6);
+    pen.ring(x, y, rr - 1.5, (rr - 1.5) * 0.6);
   }
-  // Sparks thrown up and out, twinkling.
-  for (let i = 0; i < 20; i++) {
-    const angle = seed + i * 0.3142;
-    const speed = 18 + 18 * Math.abs(noise(seed * 5 + i));
+  // Sparks thrown up and out, twinkling, some as small crosses.
+  for (let i = 0; i < 16; i++) {
+    const angle = seed + i * 0.3927;
+    const speed = 20 + 18 * Math.abs(noise(seed * 5 + i));
     const d = speed * easeOut(k);
-    const px = x + Math.cos(angle) * d, py = y + Math.sin(angle) * d * 0.6 - 14 * k + 14 * k * k;
+    const px = x + Math.cos(angle) * d, py = y + Math.sin(angle) * d * 0.6 - 16 * k + 14 * k * k;
     if ((Math.floor(ms / 50) + i) % 4 === 0) continue;
     ctx.globalAlpha = step(1 - k);
     ctx.fillStyle = i % 3 ? mid : core;
-    pen.dot(px, py, i % 5 === 0 && k < 0.5 ? 2 : 1);
+    if (i % 4 === 1 && k < 0.6) pen.star(px, py, 2, 1);
+    else pen.dot(px, py, 1);
   }
   ctx.globalAlpha = 1;
 };

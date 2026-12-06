@@ -2,7 +2,7 @@ import type { CheatApi } from "./backend";
 import { Hl3HitTracker } from "./hl3_hits";
 import { loadGamePreference, storeGamePreference } from "./game_preferences";
 import { pixelPen } from "./pixel_fx";
-import { CAST_MS, darkDim, drawCast, drawImpact, HITS_MS, Hl3SkillWatch, IMPACT_MS, type SkillCast, type SkillKind } from "./hl3_skill_fx";
+import { CAST_MS, darkDim, waveFlash, drawCast, drawImpact, HITS_MS, Hl3SkillWatch, IMPACT_MS, type SkillCast, type SkillKind } from "./hl3_skill_fx";
 
 const PREF = "wie_hl3_hit_effects";
 const LIFETIME = 360;
@@ -15,6 +15,8 @@ const SKILL_SHAKE = 3;
 const SKILL_SHAKE_MS = 200;
 /** How dark the screen gets as 암흑 bursts. */
 const DIM = 0.4;
+/** How bright the screen gets as 파동 bursts. */
+const FLASH = 0.3;
 
 /**
  * Local, short-lived accents on actual hits, in squares on the game's pixel grid like the 영웅서기5 player's. The
@@ -159,7 +161,7 @@ export class Hl3Feedback {
     const pen = pixelPen(ctx, view.x, view.y);
     const { line, ring, star } = pen;
     let active = false;
-    // The soulmaster's skills: the screen dims as 암흑 bursts, then the casts and the impacts.
+    // The soulmaster's skills: the screen dims as 암흑 bursts and flashes as 파동 does, then the casts and impacts.
     this.casts = this.casts.filter(({ born }) => now - born < CAST_MS);
     this.impacts = this.impacts.filter(({ born }) => now - born < IMPACT_MS);
     const dim = Math.max(0, ...this.impacts.filter(({ kind }) => kind === "dark")
@@ -168,6 +170,14 @@ export class Hl3Feedback {
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = Math.ceil(dim * 4) / 4 * DIM;
       ctx.fillStyle = "rgb(6,0,14)";
+      ctx.fillRect(0, 0, view.width, view.height);
+    }
+    const flash = Math.max(0, ...this.impacts.filter(({ kind }) => kind === "wave")
+      .map(({ born }) => waveFlash(now - born)));
+    if (flash > 0) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.ceil(flash * 4) / 4 * FLASH;
+      ctx.fillStyle = "rgb(120,150,170)";
       ctx.fillRect(0, 0, view.width, view.height);
     }
     for (const { cast, born, seed } of this.casts) drawCast(ctx, pen, cast, (now - born) / CAST_MS, seed);
