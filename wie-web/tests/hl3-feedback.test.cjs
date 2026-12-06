@@ -144,6 +144,21 @@ function presentation(count = 1) {
   return { ...m, feedback, screen, canvas, select, setting, fitSelect, reduced, document, callbacks, step, rings, disconnects: () => disconnects };
 }
 
+test("a hit that leaves the HP as it was (20 times the HP) still counts by its new marker, once", () => {
+  const m = memory(), tracker = new Hl3HitTracker(), events = [];
+  const emit = (...args) => events.push(args);
+  const marker = (damage, age) => { m.write(m.record(0) + 0xaa, damage, 2); m.write(m.record(0) + 0xac, age, 2); m.write(m.record(0) + 0xae, 0, 2); };
+  tracker.sample(m.api, emit);
+  marker(2, 0);
+  tracker.sample(m.api, emit);
+  marker(2, 1);
+  tracker.sample(m.api, emit);
+  assert.equal(events.length, 1, "the new marker, once");
+  marker(3, 0);
+  tracker.sample(m.api, emit);
+  assert.equal(events.length, 2, "the next hit's marker");
+});
+
 test("presentation uses a bounded pool, the game's own pixels and animation time; idle has no animation loop", () => {
   const h = presentation(30);
   h.feedback.sample(h.api);

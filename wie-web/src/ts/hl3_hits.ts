@@ -30,9 +30,12 @@ export class Hl3HitTracker {
   private count = 0;
   private readonly hp = new Uint16Array(MAX_MONSTERS);
   private readonly entities = new Uint32Array(MAX_MONSTERS);
+  /** Each monster's hit marker age last frame, -1 with none. */
+  private readonly ages = new Int16Array(MAX_MONSTERS).fill(-1);
 
   reset(): void {
     this.table = this.map = this.count = 0;
+    this.ages.fill(-1);
   }
 
   /** Called only after a new guest frame. Returning false also clears transient screen effects. */
@@ -73,15 +76,17 @@ export class Hl3HitTracker {
       const record = table + i * STRIDE;
       const entity = read(record);
       const hp = read(record + 0x7e, 2);
-      const damaged = !baseline && entity === this.entities[i] && hp < this.hp[i];
-      this.hp[i] = hp;
-      this.entities[i] = entity;
-      if (!damaged || !heap(entity)) continue;
       const damage = signed16(read(record + 0xaa, 2));
       const age = signed16(read(record + 0xac, 2));
       const kind = signed16(read(record + 0xae, 2));
+      const marked = damage > 0 && kind === 0 && age >= 0 && age <= 2;
+      // A hit lowers the HP, or (with the computer rules' 20 times the HP a small one may not) starts a new marker.
+      const damaged = !baseline && entity === this.entities[i] && (hp < this.hp[i] || (marked && (this.ages[i] < 0 || age < this.ages[i])));
+      this.hp[i] = hp;
+      this.entities[i] = entity;
+      this.ages[i] = marked ? age : -1;
       // HP alone could change on spawn or a script. Require the native hit marker as well.
-      if (damage <= 0 || kind !== 0 || age < 0 || age > 2) continue;
+      if (!damaged || !heap(entity) || !marked) continue;
       const collider = read(entity + 0x18);
       if (!heap(collider)) continue;
       const flags = read(collider + 0x0c);
