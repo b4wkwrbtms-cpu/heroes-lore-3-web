@@ -114,9 +114,9 @@ test("the computer edition changes 영웅서기 3's rules and screen width only 
   const enemyOut = Buffer.from(narrow["res/dat/enemy_dat"]);
   assert.equal(enemyOut.readUInt16LE(2 + 3 + 4 + 1 + 2), 151, "attack unchanged");
   assert.equal(enemyOut.readUInt16LE(2 + 3 + 17), 120, "experience tripled");
-  assert.deepEqual([enemyOut.readUInt16LE(2 + 3 + 4 + 1 + 4), enemyOut.readUInt16LE(2 + 3 + 4 + 1 + 6)], [1000, 800], "defences 20 times");
+  assert.deepEqual([enemyOut.readUInt16LE(2 + 3 + 4 + 1 + 4), enemyOut.readUInt16LE(2 + 3 + 4 + 1 + 6)], [50, 40], "defences kept (a hit does attack − defence)");
   const bossOut = Buffer.from(narrow["res/boss/boss_dat"]);
-  assert.deepEqual([bossOut.readUInt16LE(2 + 3 + 10), bossOut.readUInt16LE(2 + 3 + 12)], [1100, 1100], "boss defences 20 times");
+  assert.deepEqual([bossOut.readUInt16LE(2 + 3 + 10), bossOut.readUInt16LE(2 + 3 + 12)], [55, 55], "boss defences kept");
   assert.equal(bossOut.readUInt16LE(2 + 3 + 4), 172, "boss attack kept (the code scales it)");
   // The refine step, the monsters' attack and HP, and the skill levels follow the refine bonus.
   assert.equal(mod.readUInt16LE(0x60000 + 0x270), 0xb507, "refine step: push {r0-r2, lr}");
