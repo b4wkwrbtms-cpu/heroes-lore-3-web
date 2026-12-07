@@ -199,16 +199,6 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
 
   playerTitle.textContent = app.title;
   playerWarning.hidden = true;
-  // The screen's width is set when the game starts: a phone turned sideways after that keeps the narrow screen.
-  if (padProfile.wideScreen && !computer && !screenWidth) {
-    matchMedia("(orientation: landscape)").addEventListener("change", event => {
-      if (!event.matches) return;
-      clearTimeout(warningTimer);
-      playerWarning.textContent = "가로 전체 화면은 휴대폰을 가로로 든 채 게임을 열어야 켜져요.";
-      playerWarning.hidden = false;
-      warningTimer = setTimeout(() => { playerWarning.hidden = true; }, 5000);
-    }, { signal: abortController.signal });
-  }
   createIcons({ icons, root: playerView });
 
   const updateControls = () => {
@@ -556,7 +546,7 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
       } else {
         let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
         if (angle < 0) angle += 360;
-        sector = cursor ? pickStraight(angle, sector) : pickOctant(angle, sector, padProfile.diagonalAngle);
+        sector = cursor ? pickStraight(angle, sector) : pickOctant(angle, sector);
       }
       const directions = sector === undefined ? [] : OCTANT_DIRECTIONS[sector];
       joystick.dataset.direction = directions.map(direction => direction.toLowerCase()).join(" ");

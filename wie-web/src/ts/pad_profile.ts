@@ -32,12 +32,6 @@ export interface PadProfile {
    */
   diagonals?: boolean;
   /**
-   * With `diagonals`: the angle from the horizontal, in degrees, of the way the game walks with two keys held (45
-   * when it moves as far across as up; a quarter-view game walks its slanted paths 2:1, about 26.6). The stick's
-   * diagonal sectors are centred there.
-   */
-  diagonalAngle?: number;
-  /**
    * With `diagonals`: whether the game shows a cursor window (menu, shop, a conversation's choices) instead of the
    * field. There the stick takes one straight direction at a time and repeats it while held, as such windows move
    * their cursor once per press.
@@ -78,15 +72,13 @@ const inHl3Field = (api: CheatApi | undefined): boolean => {
 
 /**
  * 영웅서기3: the default keys; the name only selects its own pad sizes (bigger quick slots and stick). The hero walks
- * diagonally with two arrows held, two steps across for one up or down like the field's slanted paths, so the stick
- * has eight directions there with its diagonals along those paths; off
+ * diagonally with two arrows held, which the field's slanted paths want, so the stick has eight directions there; off
  * the field (menus, the title) it is a d-pad. On a computer V is 퀵세이브, the only pad button without a key of its
  * own, the game fills a wide screen and a held attack keeps attacking.
  */
 const HEROES_LORE_3_PROFILE: PadProfile = {
   ...DEFAULT_PROFILE, name: "hl3", keyboard: { KeyV: "CALL" }, computer: true, wideScreen: true, holdRepeat: 140,
   diagonals: true,
-  diagonalAngle: (Math.atan(0.5) * 180) / Math.PI,
   windowed: api => !inHl3Field(api),
   inField: inHl3Field,
 };

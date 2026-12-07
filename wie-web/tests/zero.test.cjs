@@ -40,13 +40,6 @@ test("the stick keeps straight walking wide and needs a clear push for a diagona
   assert.equal(names(stick.pickStraight(60, 0)), "DOWN");
   assert.equal(names(stick.pickStraight(44, 1)), "RIGHT");
   assert.equal(names(stick.pickStraight(350)), "RIGHT");
-  // 영웅서기3 walks its diagonals two across for one up or down: those sectors are centred on that slope (26.6°).
-  const slope = (Math.atan(0.5) * 180) / Math.PI;
-  assert.equal(names(stick.pickOctant(slope, undefined, slope)), "DOWN+RIGHT");
-  assert.equal(names(stick.pickOctant(180 + slope, undefined, slope)), "UP+LEFT");
-  assert.equal(names(stick.pickOctant(10, undefined, slope)), "RIGHT");
-  assert.equal(names(stick.pickOctant(60, undefined, slope)), "DOWN");
-  assert.equal(names(stick.pickOctant(360 - slope, undefined, slope)), "UP+RIGHT");
 });
 
 test("cursor windows are read from the supported binary only", () => {

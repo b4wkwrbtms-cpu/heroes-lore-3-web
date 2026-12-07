@@ -29,19 +29,8 @@ const offset = (angle: number, octant: number): number => {
   return difference > 180 ? difference - 360 : difference;
 };
 
-/**
- * Sector for a stick angle in degrees (0 right, 90 down), keeping `current` while the angle stays near it. With
- * `diagonal` (the angle of the game's diagonal walk from the horizontal) each quarter is stretched so that angle sits
- * in the middle of the diagonal sector.
- */
-export const pickOctant = (angle: number, current?: number, diagonal = 45): number => {
-  if (diagonal !== 45) {
-    const quarter = Math.floor(angle / 90) % 4, within = angle - quarter * 90;
-    // A quarter runs horizontal → vertical in the even ones, vertical → horizontal in the odd ones.
-    const fromHorizontal = quarter % 2 === 0 ? within : 90 - within;
-    const stretched = fromHorizontal <= diagonal ? (fromHorizontal * 45) / diagonal : 45 + ((fromHorizontal - diagonal) * 45) / (90 - diagonal);
-    angle = quarter * 90 + (quarter % 2 === 0 ? stretched : 90 - stretched);
-  }
+/** Sector for a stick angle in degrees (0 right, 90 down), keeping `current` while the angle stays near it. */
+export const pickOctant = (angle: number, current?: number): number => {
   if (current !== undefined && Math.abs(offset(angle, current)) <= halfWidth(current) + HYSTERESIS_DEG) return current;
   for (let octant = 0; octant < OCTANT_DIRECTIONS.length; octant++) {
     if (Math.abs(offset(angle, octant)) <= halfWidth(octant)) return octant;
