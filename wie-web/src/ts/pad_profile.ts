@@ -62,25 +62,20 @@ const DEFAULT_PROFILE: PadProfile = {
   buttons: {},
 };
 
-const inHl3Field = (api: CheatApi | undefined): boolean => {
-  try {
-    return api?.read(HL3.MODE, 4, false) === 4;
-  } catch {
-    return false;
-  }
-};
-
 /**
- * 영웅서기3: the default keys; the name only selects its own pad sizes (bigger quick slots and stick). The hero walks
- * diagonally with two arrows held, which the field's slanted paths want, so the stick has eight directions there; off
- * the field (menus, the title) it is a d-pad. On a computer V is 퀵세이브, the only pad button without a key of its
- * own, the game fills a wide screen and a held attack keeps attacking.
+ * 영웅서기3: the default keys; the name only selects its own pad sizes (bigger quick slots and stick). On a computer
+ * V is 퀵세이브, the only pad button without a key of its own, the game fills a wide screen and a held attack keeps
+ * attacking.
  */
 const HEROES_LORE_3_PROFILE: PadProfile = {
   ...DEFAULT_PROFILE, name: "hl3", keyboard: { KeyV: "CALL" }, computer: true, wideScreen: true, holdRepeat: 140,
-  diagonals: true,
-  windowed: api => !inHl3Field(api),
-  inField: inHl3Field,
+  inField: api => {
+    try {
+      return api?.read(HL3.MODE, 4, false) === 4;
+    } catch {
+      return false;
+    }
+  },
 };
 
 /**
