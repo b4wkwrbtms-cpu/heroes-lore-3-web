@@ -26,7 +26,10 @@ export interface MotionGame<S> {
 
 /** Display frames are drawn no closer together than this: a 120 Hz screen does not get twice the drawings. */
 const MIN_GAP_MS = 13;
-/** In-between frames are drawn only while one costs (guest drawing and presenting) under this share of a display frame. */
+/**
+ * An in-between drawing (guest drawing and presenting) may take this share of the time to the next one: on every
+ * display frame while it costs under half of one, else on every second or third (a busy map), evenly apart.
+ */
 const AFFORD = 0.5;
 /** A display frame this many times later than usual was dropped; after DROPS of them in a row-ish, PAUSE_MS without. */
 const LATE = 1.8;
@@ -131,7 +134,7 @@ export class InBetweenFrames<S> {
     this.lastDrawn = now;
     // Either every display frame gets an in-between frame or none does: a few here and there only make the picture uneven.
     this.pending = this.prev !== undefined && this.cur !== undefined && interval < this.period * 3 && now >= this.pausedUntil
-      && this.cost < this.refresh * AFFORD && this.held[0].width === this.canvas.width
+      && this.spacing() < this.period * 0.7 && this.held[0].width === this.canvas.width
       && this.game.place(this.prev, this.cur, 0.5).length > 0;
     if (!this.pending) return false;
     this.show(this.held[0]); // the frame before this one: the movement toward this one starts there
@@ -147,7 +150,7 @@ export class InBetweenFrames<S> {
       this.show(this.held[1]);
       return true;
     }
-    if (now - this.lastDrawn < MIN_GAP_MS || !guest.idle()) return true;
+    if (now - this.lastDrawn < this.spacing() - this.refresh / 2 || !guest.idle()) return true;
     const writes = this.game.place(this.prev!, this.cur!, frac);
     if (!writes.length) return true;
 
@@ -165,6 +168,11 @@ export class InBetweenFrames<S> {
     this.cost += (performance.now() - started - this.cost) * 0.1;
     this.lastDrawn = now;
     return true;
+  }
+
+  /** The time from one in-between drawing to the next: whole display frames, enough for what one costs. */
+  private spacing(): number {
+    return Math.max(MIN_GAP_MS, this.refresh * Math.max(1, Math.ceil(this.cost / (this.refresh * AFFORD))));
   }
 
   private keep(copy: HTMLCanvasElement): void {

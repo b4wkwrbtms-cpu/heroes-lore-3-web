@@ -150,7 +150,7 @@ test("영웅서기3: the hero's parts start each frame where the same piece was 
 });
 
 /** A page with a game canvas; `pictures` lists what was put on the screen: a held game frame or an in-between drawing. */
-function player(stored) {
+function player(stored, clock = { now: () => 0 }) {
   const pictures = [];
   const canvas = () => {
     const self = { width: 240, height: 320, label: "", getContext: () => ({
@@ -167,7 +167,7 @@ function player(stored) {
   const preferences = load("game_preferences", { window });
   const { InBetweenFrames } = load("motion", {
     document: { getElementById: id => id === "motion" ? select : id === "motion-setting" ? setting : null, createElement: canvas },
-    performance: { now: () => 0 }, console: { warn() {} }, AbortController,
+    performance: clock, console: { warn() {} }, AbortController,
     require: name => name === "./game_preferences" ? preferences : { presentFrame: () => pictures.push(screen.label) },
   });
   return { InBetweenFrames, screen, pictures, select, setting, storage };
@@ -263,4 +263,21 @@ test("in-between frames: stop for a while when the display drops frames for them
   for (let i = 0; i < 3; i++) { t += 16; i % 3 ? session.display(false, t) : gameFrame(); }
   t += 16;
   assert.equal(gameFrame(), true, "tried again later");
+});
+
+test("in-between frames: a drawing that costs more than half a display frame comes on every other one, evenly", () => {
+  // Each in-between drawing takes 12 ms of a 16 ms display frame (a busy map).
+  let clock = 0;
+  const p = player(undefined, { now: () => clock }), m = memory();
+  const session = { cheats: m.api, guest: { idle: () => true, call: () => 0 } };
+  const game = mover(m, p.screen), draw = game.draw;
+  game.draw = (...args) => { clock += 12; draw(...args); };
+  new p.InBetweenFrames(session, p.screen, game, "PD119037");
+  let x = 0, t = 0;
+  const gameFrame = () => (m.write(0x100, x += 60, 1), p.screen.label = "game", session.display(true, t));
+  // 60 Hz, the game painting every fourth display frame (15 a second).
+  for (let i = 0; i < 120; i++) { t += 16; i % 4 ? session.display(false, t) : gameFrame(); }
+  // Each game frame: the frame before it, then one drawing halfway (32 ms on), not one on every display frame.
+  const last = p.pictures.slice(-12).map(label => label.startsWith("x=") ? "x" : label);
+  assert.deepEqual(last, last[0] === "x" ? Array(6).fill(["x", "game"]).flat() : Array(6).fill(["game", "x"]).flat());
 });
