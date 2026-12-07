@@ -223,10 +223,13 @@ const CODE_CALLS: readonly ThumbPatch[] = [
   [0x4be44, 0xfc59, 0xfa93],
   [0x4be54, 0xf00e, 0xf014],
   [0x4be56, 0xfc52, 0xfa8a],
-  // Damage in 32 bits (DAMAGE_32): the cap 30000 → 1000000; the 16-bit casts after 0x4bca0 in both attacks, at the
-  // call of 0x3863c and in it → `movs`/`adds`/`nop`; the number over the monster and the drains → `bl` the code.
+  // Damage in 32 bits (DAMAGE_32): the cap 30000 → 1000000; the 16-bit casts of 0x4bca0's result, after it in both
+  // attacks, at the call of 0x3863c and in it → `movs`/`adds`/`nop`; the number over the monster and the drains → `bl`
+  // the code.
   [0x4beac, 0x7530, 0x4240],
   [0x4beae, 0x0000, 0x000f],
+  [0x4be8e, 0x0403, 0x46c0],
+  [0x4be90, 0x1418, 0x46c0],
   [0x4e128, 0x0400, 0x0000],
   [0x4e12a, 0x0c00, 0x46c0],
   [0x4e1b6, 0x040a, 0x1c0a],
