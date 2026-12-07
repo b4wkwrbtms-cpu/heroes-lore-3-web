@@ -117,10 +117,12 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   if (fullscreenButton) fullscreenButton.hidden = !computer;
   const keysButton = document.getElementById("app-keys") as HTMLButtonElement | null;
   if (keysButton) keysButton.hidden = !computer;
-  // A game that lays itself out on a wider screen fills a computer's screen: as wide as the monitor at 320 lines
-  // (16:9 at most, a multiple of 4).
-  const screenWidth = computer && padProfile.wideScreen
-    ? Math.max(240, Math.min(568, Math.floor((320 * screen.width) / screen.height / 4) * 4)) : undefined;
+  // A game that lays itself out on a wider screen fills a computer's screen, and a phone's held sideways when the game
+  // starts: as wide as the screen at 320 lines (16:9 at most, a multiple of 4). The pad floats over it on a phone.
+  const sideways = !computer && matchMedia("(orientation: landscape)").matches;
+  const ratio = sideways ? Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) : screen.width / screen.height;
+  const screenWidth = padProfile.wideScreen && (computer || sideways)
+    ? Math.max(240, Math.min(568, Math.floor((320 * ratio) / 4) * 4)) : undefined;
   // Landscape sizes the screen column from the game's own aspect (240×320, 176×220, ...).
   const gameCanvas = document.getElementById("canvas") as HTMLCanvasElement;
   const questGuide = backend.rendering === "canvas" && isHeroesLore3(app.id) ? new Hl3QuestGuide(gameCanvas, app.id) : undefined;

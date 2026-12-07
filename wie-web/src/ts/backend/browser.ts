@@ -71,7 +71,7 @@ export const initializeWie = async (): Promise<Wie> => {
       setMasterVolume(settings.midiVolume);
       setPcmVolume(settings.pcmVolume);
       // 영웅서기3's own rules on every device; the wider screen only on a computer.
-      const sessionArchive = sessionGameArchive(app.id, readyArchive, options?.computer ? options.screenWidth : undefined);
+      const sessionArchive = sessionGameArchive(app.id, readyArchive, options?.screenWidth);
       const session = await startWasmSession(app.filename, sessionArchive, fontData, onEvent);
       if (reset) onEvent({ type: "warning", message: "영웅서기 3을 새 게임으로 초기화했어요. 돈 무한 · 제련석 없이 강화 · 성공률 80%" });
       return session;

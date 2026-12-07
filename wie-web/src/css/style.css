@@ -1838,6 +1838,50 @@ html[data-screen-fit="contain"] #canvas {
   }
 }
 
+/* A wide screen on a phone held sideways (PadProfile.wideScreen, set as data-wide) takes the whole screen; the stick,
+   the attack cluster and the top bar float over its edges, faint enough to see the game through. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .player-view[data-wide]:not([data-computer]) .player-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+  }
+  .player-view[data-wide]:not([data-computer]) .canvas-wrapper,
+  .player-view[data-wide]:not([data-computer]) .pad-macros,
+  .player-view[data-wide]:not([data-computer]) .pad-tools-bar,
+  .player-view[data-wide]:not([data-computer]) .pad-left,
+  .player-view[data-wide]:not([data-computer]) .action-cluster {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .player-view[data-wide]:not([data-computer]) .pad-macros,
+  .player-view[data-wide]:not([data-computer]) .pad-tools-bar {
+    z-index: 2;
+    align-self: start;
+    height: 44px;
+    opacity: 0.6;
+  }
+  .player-view[data-wide]:not([data-computer]) .pad-macros { justify-self: start; }
+  .player-view[data-wide]:not([data-computer]) .pad-tools-bar { justify-self: end; }
+  .player-view[data-wide]:not([data-computer]) .pad-left {
+    z-index: 2;
+    justify-self: start;
+    width: 38%;
+    height: calc(100% - 52px);
+    align-self: end;
+    opacity: 0.55;
+  }
+  .player-view[data-wide]:not([data-computer]) .action-cluster {
+    z-index: 2;
+    justify-self: end;
+    align-self: end;
+    width: min(62vh, 260px);
+    height: min(62vh, 260px);
+    margin: 0 8px 8px 0;
+    opacity: 0.55;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 600px) {
   .player-view[data-pad-profile="inotia"] .player-main { row-gap: 20px; }
   .player-view[data-pad-profile="inotia"] .action-cluster {
