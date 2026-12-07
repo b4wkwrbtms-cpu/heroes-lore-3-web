@@ -115,7 +115,8 @@ export class InBetweenFrames<S> {
     if (!(gap > 0) || gap > 250) return;
     if (gap < this.refresh * 1.5) this.refresh += (gap - this.refresh) * 0.05;
     this.drops *= 0.97;
-    if (this.pending && gap > this.refresh * LATE && ++this.drops >= DROPS) {
+    // A drawing spaced over several display frames (spacing) takes that long by design; later than that is a drop.
+    if (this.pending && gap > this.spacing() + this.refresh * (LATE - 1) && ++this.drops >= DROPS) {
       this.pausedUntil = now + PAUSE_MS;
       this.drops = 0;
     }

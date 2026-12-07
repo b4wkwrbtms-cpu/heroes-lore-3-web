@@ -118,11 +118,16 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
   const keysButton = document.getElementById("app-keys") as HTMLButtonElement | null;
   if (keysButton) keysButton.hidden = !computer;
   // A game that lays itself out on a wider screen fills a computer's screen, and a phone's held sideways when the game
-  // starts: as wide as the screen at 320 lines (16:9 at most, a multiple of 4). The pad floats over it on a phone.
+  // starts: as wide as the screen at 320 lines (a multiple of 4; 16:9 at most on a computer, the whole screen inside
+  // its safe area on a phone). The pad floats over it on a phone.
   const sideways = !computer && matchMedia("(orientation: landscape)").matches;
-  const ratio = sideways ? Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) : screen.width / screen.height;
+  const safe = getComputedStyle(playerView);
+  const inset = (side: string) => parseFloat(safe.getPropertyValue("padding-" + side)) || 0;
+  const ratio = sideways
+    ? (window.innerWidth - inset("left") - inset("right")) / (window.innerHeight - inset("top") - inset("bottom"))
+    : screen.width / screen.height;
   const screenWidth = padProfile.wideScreen && (computer || sideways)
-    ? Math.max(240, Math.min(568, Math.floor((320 * ratio) / 4) * 4)) : undefined;
+    ? Math.max(240, Math.min(sideways ? 760 : 568, Math.floor((320 * ratio) / 4) * 4)) : undefined;
   // Landscape sizes the screen column from the game's own aspect (240×320, 176×220, ...).
   const gameCanvas = document.getElementById("canvas") as HTMLCanvasElement;
   const questGuide = backend.rendering === "canvas" && isHeroesLore3(app.id) ? new Hl3QuestGuide(gameCanvas, app.id) : undefined;
@@ -647,6 +652,13 @@ export const runApp = (backend: Wie, app: LibraryApp, settings: SettingsControll
         } else {
           originX = event.clientX;
           originY = event.clientY;
+          // 영웅서기3: near the zone's edge the base is drawn further in than the thumb, so the stick starts from
+          // where it is drawn; steering from the thumb there showed a pushed stick that sent nothing.
+          if (padProfile.name === "hl3") {
+            const inside = (value: number, start: number, size: number) => start + Math.min(Math.max(value - start, radius * 0.6), size - radius * 0.6);
+            originX = inside(originX, zoneRect.left, zoneRect.width);
+            originY = inside(originY, zoneRect.top, zoneRect.height);
+          }
         }
         activePointer = event.pointerId;
         zone.setPointerCapture(event.pointerId);
