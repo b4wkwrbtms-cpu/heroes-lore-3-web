@@ -1,0 +1,1 @@
+clang --target=wasm32 -O2 -mbulk-memory -nostdlib -ffreestanding -fno-builtin-malloc -Iwl -w -Wl,--no-entry -Wl,--export-memory -Wl,--allow-undefined -Wl,-z,stack-size=1048576 -Wl,--initial-memory=134217728 -Wl,--max-memory=536870912 -o ../public/demonhunter/dh.wasm arm.c hle.c inflate.c wasm_main.c wl/libc.c
