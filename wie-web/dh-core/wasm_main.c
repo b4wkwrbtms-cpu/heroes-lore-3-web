@@ -16,6 +16,15 @@ void plat_file_saved(const char *name, const uint8_t *d, uint32_t n) { js_saved(
 uint32_t plat_gl(const char *name, uint32_t *a) { (void)name; (void)a; return 0; }
 
 static struct { uint32_t obj, size; } fonts[64]; static int nfonts;
+#define MAXTEXT 4096
+static struct { char s[44]; uint8_t len, size; } texts[MAXTEXT]; static int ntexts;
+static uint32_t text_intern(const char *s, int len, uint32_t size) {
+  if (len <= 0 || len > 44) return 0;
+  for (int i = 0; i < ntexts; i++) if (texts[i].len == len && texts[i].size == size && !memcmp(texts[i].s, s, (size_t)len)) return 0x54490000u | (uint32_t)i;
+  if (ntexts >= MAXTEXT) return 0;
+  memcpy(texts[ntexts].s, s, (size_t)len); texts[ntexts].len = (uint8_t)len; texts[ntexts].size = (uint8_t)size;
+  return 0x54490000u | (uint32_t)ntexts++;
+}
 static uint8_t textbuf[512 * 64];
 static uint32_t S(const char *n) { return hle_sym(n); }
 uint32_t plat_java(const char *cls, const char *name, const char *sig, uint32_t obj, uint32_t *a) {
@@ -32,7 +41,7 @@ uint32_t plat_java(const char *cls, const char *name, const char *sig, uint32_t 
       int adv = js_text(size, s, len, textbuf, (int)sizeof textbuf, wh);
       if (wh[0] <= 0 || wh[1] <= 0) { wh[0] = 1; wh[1] = 1; textbuf[0] = 0; }
       uint32_t b = j_new_bytes(textbuf, wh[0] * wh[1]);
-      return cpu_call(S("Java_com_bicore_Font_setStringData"), 8, g_env, obj, (uint32_t)adv, (uint32_t)wh[1], 0, (uint32_t)wh[0], (uint32_t)wh[1], b);
+      return cpu_call(S("Java_com_bicore_Font_setStringData"), 8, g_env, obj, (uint32_t)adv, (uint32_t)wh[1], text_intern(s, len, size), (uint32_t)wh[0], (uint32_t)wh[1], b);
     }
     return 0;
   }
@@ -69,16 +78,29 @@ EXP(dh_boot) void dh_boot(const uint8_t *so, uint32_t n, int devw, int devh) {
   fb = j_new_bytes(0, 1024 * 640 * 2); j_pin(fb);
   W = 480; H = 320; j_gc();
 }
+static uint16_t scratch[1024 * 640];
+static int32_t txtlist[600 * 9]; static int txtcount; static int hires_text = 1;
 EXP(dh_frame) uint32_t *dh_frame(void) {
+  int len; uint8_t *fbp = j_bytes(fb, &len);
+  hle_fb = hires_text ? (uint32_t)(fbp - mem) : 0; hle_fb_w = (int)W; hle_fb_h = (int)H; hle_txt_begin();
   cpu_call(S("Java_com_bicore_graphic_BitmapSurfaceView_FillBuffer"), 5, g_env, 0, fb, W, H);
+  uint32_t n = W * H;
+  memcpy(scratch, fbp, n * 2);
+  txtcount = hires_text ? hle_txt_resolve((uint8_t *)scratch, txtlist, 600) : 0;
+  for (uint32_t i = 0; i < n; i++) rgba[i] = lut[scratch[i]];
   int w2 = (int16_t)cpu_call(S("Java_com_bicore_graphic_BitmapSurfaceView_GetGameWidth"), 2, g_env, 0);
   int h2 = (int16_t)cpu_call(S("Java_com_bicore_graphic_BitmapSurfaceView_GetGameHeight"), 2, g_env, 0);
-  if (w2 > 0 && h2 > 0 && w2 <= 1024 && h2 <= 640) { W = (uint32_t)w2; H = (uint32_t)h2; }
+  if (w2 > 0 && h2 > 0 && w2 <= 1024 && h2 <= 640 && ((uint32_t)w2 != W || (uint32_t)h2 != H)) { W = (uint32_t)w2; H = (uint32_t)h2; txtcount = 0; }
   started = 1; hle_frame_end(); j_gc();
-  const uint16_t *px = (const uint16_t *)j_bytes(fb, 0);
-  for (uint32_t i = 0, n = W * H; i < n; i++) rgba[i] = lut[px[i]];
   return rgba;
 }
+EXP(dh_text_count) int dh_text_count(void) { return txtcount; }
+EXP(dh_text_list) int32_t *dh_text_list(void) { return txtlist; }
+EXP(dh_text_ptr) const char *dh_text_ptr(int id) { return id >= 0 && id < ntexts ? texts[id].s : 0; }
+EXP(dh_text_len) int dh_text_len(int id) { return id >= 0 && id < ntexts ? texts[id].len : 0; }
+EXP(dh_text_size) int dh_text_size(int id) { return id >= 0 && id < ntexts ? texts[id].size : 0; }
+EXP(dh_set_pad) void dh_set_pad(int px) { hle_pad_shift = px; }
+EXP(dh_set_hires) void dh_set_hires(int on) { hires_text = on; }
 EXP(dh_width) uint32_t dh_width(void) { return W; }
 EXP(dh_height) uint32_t dh_height(void) { return H; }
 EXP(dh_event) void dh_event(uint32_t type, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {

@@ -524,9 +524,11 @@ static uint32_t import_trap(const char *name) {
 }
 
 static uint32_t acq_return(void);
+static uint32_t txt_return(void);
 void hle_trap(uint32_t pc) {
   uint32_t idx = (pc - TRAP_BASE) >> 2, lr = R[14];
   if (idx == 0x3F0) { R[15] = acq_return() & ~1u; return; }
+  if (idx == 0x3F1) { R[15] = txt_return() & ~1u; return; }
   if (idx < (uint32_t)NIMPS) { if (hle_trace > 1) logf_("call %s(%x,%x,%x,%x)", imps[idx].name, A0, A1, A2, A3); imps[idx].fn(); }
   else if (idx >= T_GL && idx < (uint32_t)(T_GL + ngl)) {
     uint32_t a[8] = {A0, A1, A2, A3, STK(0), STK(1), STK(2), STK(3)};
@@ -541,6 +543,7 @@ void hle_trap(uint32_t pc) {
 // ---------------------------------------------------------------- game hooks (boss drops)
 // Story bosses carry a drop group "id:w:a:b:c:d:e|id:w:..." (one full gear set for their level tier) and
 // normally drop ONE entry of it. Hook: drop the whole set, and give each piece +2 when it is picked up.
+int hle_pad_shift;
 typedef struct { uint32_t addr, orig; void (*fn)(void); } Hook;
 static Hook hooks[8]; static int nhooks;
 static uint16_t pend_id[64]; static uint8_t pend_n[64];
@@ -601,11 +604,58 @@ static void acq_hook(void) {
   }
 }
 void hle_frame_end(void) { }
+
+// ---- hi-res text: record every glyph draw (with the pixels before/after), so the host can tell which
+// text is still visible at the end of the frame, erase the low-res copy and redraw it sharp on top.
+uint32_t hle_fb; int hle_fb_w, hle_fb_h;
+typedef struct { int32_t id, x, y, color, alpha, cl, ct, cr, cb, rx, ry, rw, rh; uint32_t pre, post; int vis; } TxtDraw;
+#define MAXTXT 600
+static TxtDraw txt[MAXTXT]; static int ntxt, txt_cur = -1; static uint32_t txt_lr;
+static uint8_t *txt_arena; static uint32_t txt_used;
+#define TXT_ARENA (3u << 20)
+#define T_TXTRET 0x3F1
+static void rect_copy(uint8_t *dst, const uint8_t *fbp, const TxtDraw *t) {
+  for (int r = 0; r < t->rh; r++) memcpy(dst + r * t->rw * 2, fbp + ((t->ry + r) * hle_fb_w + t->rx) * 2, (size_t)t->rw * 2);
+}
+static void txt_hook(void) {
+  uint32_t g = R[0]; txt_cur = -1;
+  if (!hle_fb || !g || (rd32(g) >> 16) != 0x5449 || ntxt >= MAXTXT) return;
+  if (!txt_arena) txt_arena = malloc(TXT_ARENA);
+  TxtDraw *t = &txt[ntxt];
+  t->id = (int32_t)(rd32(g) & 0xffff); t->x = (int32_t)R[2]; t->y = (int32_t)R[3] - (int32_t)R[1];
+  t->color = (int32_t)(STK(0) & 0xffff); t->alpha = (int32_t)STK(1);
+  t->cl = (int32_t)STK(2); t->ct = (int32_t)STK(3); t->cr = (int32_t)STK(4); t->cb = (int32_t)STK(5);
+  int x0 = t->x, y0 = t->y, x1 = t->x + (int32_t)rd32(g + 4), y1 = t->y + (int32_t)rd32(g + 8);
+  if (x0 < t->cl) x0 = t->cl; if (y0 < t->ct) y0 = t->ct; if (x1 > t->cr + 1) x1 = t->cr + 1; if (y1 > t->cb + 1) y1 = t->cb + 1;
+  if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > hle_fb_w) x1 = hle_fb_w; if (y1 > hle_fb_h) y1 = hle_fb_h;
+  if (x1 <= x0 || y1 <= y0) return;
+  t->rx = x0; t->ry = y0; t->rw = x1 - x0; t->rh = y1 - y0; t->vis = 0;
+  uint32_t need = (uint32_t)(t->rw * t->rh * 2);
+  if (txt_used + need * 2 > TXT_ARENA) return;
+  t->pre = txt_used; t->post = txt_used + need; txt_used += need * 2;
+  rect_copy(txt_arena + t->pre, mem + hle_fb, t);
+  txt_cur = ntxt++; txt_lr = R[14]; R[14] = TRAP_BASE + T_TXTRET * 4;
+}
+static uint32_t txt_return(void) { if (txt_cur >= 0) rect_copy(txt_arena + txt[txt_cur].post, mem + hle_fb, &txt[txt_cur]); txt_cur = -1; return txt_lr; }
+void hle_txt_begin(void) { ntxt = 0; txt_used = 0; txt_cur = -1; }
+// work on a copy of the frame: newest draw first; a draw whose pixels are untouched since it was made is "visible"
+int hle_txt_resolve(uint8_t *frame, int32_t *out, int max) {
+  for (int i = ntxt - 1; i >= 0; i--) {
+    TxtDraw *t = &txt[i]; int same = 1;
+    for (int r = 0; r < t->rh && same; r++) same = !memcmp(txt_arena + t->post + r * t->rw * 2, frame + ((t->ry + r) * hle_fb_w + t->rx) * 2, (size_t)t->rw * 2);
+    t->vis = same;
+    if (same) for (int r = 0; r < t->rh; r++) memcpy(frame + ((t->ry + r) * hle_fb_w + t->rx) * 2, txt_arena + t->pre + r * t->rw * 2, (size_t)t->rw * 2);
+  }
+  int n = 0;
+  for (int i = 0; i < ntxt && n < max; i++) if (txt[i].vis) { memcpy(out + n * 9, &txt[i], 9 * sizeof(int32_t)); n++; }
+  return n;
+}
 static uint32_t acq_return(void) { if (nrestore <= 0) die("acq return underflow"); nrestore--; wr8(restore[nrestore].item + 0x6c, restore[nrestore].old); return restore[nrestore].lr; }
 void hle_hook(uint32_t pc) {
   for (int i = 0; i < nhooks; i++) if (hooks[i].addr == pc) { uint32_t orig = hooks[i].orig; hooks[i].fn(); arm_exec(orig, pc); return; }
   die("unknown hook at %x", pc);
 }
+static void pad_hook(void) { R[9] += (uint32_t)hle_pad_shift; R[11] += (uint32_t)hle_pad_shift; }
 static void install_hook(uint32_t addr, uint32_t expect, void (*fn)(void)) {
   if (rd32(addr) != expect || nhooks >= 8) { logf_("hook at %x skipped (code differs)", addr); return; }
   hooks[nhooks].addr = addr; hooks[nhooks].orig = expect; hooks[nhooks].fn = fn; nhooks++;
@@ -675,7 +725,16 @@ void hle_load_so(const uint8_t *f, uint32_t size) {
       syms[nsyms].addr = so_base + val; syms[nsyms].size = ssz; syms[nsyms].name = (const char *)f + stroff + nm; nsyms++;
     }
   }
+  // move the on-screen direction pad to the right by hle_pad_shift game pixels (constants in TouchKeyPad_SetKeyPadScale)
+  if (hle_pad_shift > 0 && hle_pad_shift <= 60 && rd32(so_base + 0x980c8) == 0xe3a0903c && rd32(so_base + 0x980cc) == 0xe3a0b01e &&
+      rd32(so_base + 0x9810c) == 0xe3a01000 && rd32(so_base + 0x9814c) == 0xe3a01000 && rd32(so_base + 0x981a0) == 0xe3a01000) {
+    uint32_t n = (uint32_t)hle_pad_shift;
+    wr32(so_base + 0x980c8, 0xe3a09000 | (60 + n)); wr32(so_base + 0x980cc, 0xe3a0b000 | (30 + n));
+    wr32(so_base + 0x9810c, 0xe3a01000 | n); wr32(so_base + 0x9814c, 0xe3a01000 | n); wr32(so_base + 0x981a0, 0xe3a01000 | n);
+    install_hook(so_base + 0x98540, 0xeafffee6, pad_hook);   // keypad-size-option path: right/down button x are computed, add the shift there
+  }
   // boss drop hooks (only when this exact game build is loaded)
   install_hook(so_base + 0x332d0, 0xe59d802c, boss_drop_hook);   // Monster_DropItem: right after GetDropIdArray returns (r0 = drop array)
-  install_hook(so_base + 0x47088, 0xe92d4ff0, acq_hook);         // Player_AcqItem2 entry (r1 = item)
+  install_hook(so_base + 0x47088, 0xe92d4ff0, acq_hook);
+  install_hook(so_base + 0xa4a4c, 0xe92d0ff0, txt_hook);         // Glyph_DrawSelf entry         // Player_AcqItem2 entry (r1 = item)
 }

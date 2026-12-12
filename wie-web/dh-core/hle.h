@@ -29,6 +29,10 @@ void j_pin(uint32_t h);
 void j_gc(void);
 uint32_t hle_heap_used(void);
 void hle_frame_end(void);
+extern int hle_pad_shift;
+extern uint32_t hle_fb; extern int hle_fb_w, hle_fb_h;
+void hle_txt_begin(void);
+int hle_txt_resolve(uint8_t *frame, int32_t *out, int max);
 int hle_parse_boss_set(const char *def, char out[][48], uint32_t *ids, int max);
 extern int hle_boss_sets, hle_boss_plus;
 

@@ -21,7 +21,7 @@
   #home p { margin: 0; max-width: 30em; color: #b9b2a3; }
   button, label.btn { font: inherit; font-weight: 600; color: #14110f; background: #f0c674; border: 0; border-radius: 10px; padding: 12px 22px; min-width: 200px; cursor: pointer; }
   button.sub { background: transparent; color: #b9b2a3; border: 1px solid #4a433a; font-weight: 400; }
-  #savesLabel, #fillLabel { color: #b9b2a3; font-size: 13px; }
+  #savesLabel, #fillLabel, #padLabel { color: #b9b2a3; font-size: 13px; }
   #msg { min-height: 1.5em; color: #f0c674; white-space: pre-wrap; }
   #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #3b1212; color: #ffd9d9; padding: 10px 12px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; display: none; max-height: 40%; overflow: auto; -webkit-user-select: text; user-select: text; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -37,6 +37,7 @@
   <button id="forget" class="sub" hidden>넣어 둔 APK 지우기</button>
   <label id="savesLabel"><input id="useSaves" type="checkbox"> APK에 들어 있는 세이브도 불러오기 (빈 슬롯에만)</label>
   <label id="fillLabel"><input id="fill" type="checkbox"> 화면 꽉 채우기 (가로로 조금 늘어남)</label>
+  <label id="padLabel">방향키 위치 <select id="padShift"><option value="0">원래 자리</option><option value="14">조금 오른쪽</option><option value="26" selected>오른쪽</option><option value="40">더 오른쪽</option></select></label>
   <div id="msg"></div>
 </div>
 <div id="err"></div>
@@ -209,6 +210,7 @@ let wasmBytes = null;
 async function machine(apk, so) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, { env });
   ex = instance.exports; mem = ex.memory;
+  if (ex.dh_set_pad) ex.dh_set_pad(+$('padShift').value || 0);
   addFile('/data/app/base.apk', apk);
   for (const [name, bytes] of docFiles) addFile(name, bytes);
   const sp = put(so); ex.dh_boot(sp, so.length, 800, 480); ex.dh_free(sp);
@@ -248,7 +250,8 @@ function layout() {
   cv.style.width = W * sx + 'px'; cv.style.height = H * sy + 'px';
   cv.style.transform = `translate(-50%, -50%)${rot ? ' rotate(90deg)' : ''}`;
 }
-try { $('fill').checked = localStorage.getItem('dh.fill') === '1'; } catch (e) {}
+try { $('fill').checked = localStorage.getItem('dh.fill') === '1'; const ps = localStorage.getItem('dh.pad'); if (ps !== null) $('padShift').value = ps; } catch (e) {}
+$('padShift').onchange = () => { try { localStorage.setItem('dh.pad', $('padShift').value); } catch (e) {} };
 $('fill').onchange = () => { try { localStorage.setItem('dh.fill', $('fill').checked ? '1' : '0'); } catch (e) {} layout(); };
 addEventListener('resize', layout);
 
@@ -269,6 +272,30 @@ function tick(now) {
   if (cv.width !== w * k || cv.height !== h * k) { cv.width = w * k; cv.height = h * k; ctx2d = cv.getContext('2d'); }
   ctx2d.imageSmoothingEnabled = false;
   ctx2d.drawImage(src, 0, 0, w * k, h * k);
+  drawTexts(k);
+}
+// 글자를 화면 화소에 맞춰 다시 그린다 (게임이 그린 저해상도 글자는 에뮬레이터가 지워서 넘겨준다)
+const textInfo = new Map();
+function drawTexts(k) {
+  const n = ex.dh_text_count(); if (!n) return;
+  const L = new Int32Array(mem.buffer, ex.dh_text_list(), n * 9);
+  ctx2d.textBaseline = 'alphabetic';
+  let font = '';
+  for (let i = 0; i < n; i++) {
+    const o = i * 9, id = L[o], x = L[o + 1], y = L[o + 2], col = L[o + 3], al = L[o + 4];
+    let t = textInfo.get(id);
+    if (!t) { const p = ex.dh_text_ptr(id), len = ex.dh_text_len(id), size = ex.dh_text_size(id); t = { s: text.td.decode(u8().subarray(p, p + len)), size, asc: text.metrics(size)[0] }; textInfo.set(id, t); }
+    const f = text.font(t.size * k); if (f !== font) { ctx2d.font = f; font = f; }
+    const r = (col >> 11) & 31, g = (col >> 5) & 63, b = col & 31;
+    ctx2d.fillStyle = `rgb(${(r << 3) | (r >> 2)},${(g << 2) | (g >> 4)},${(b << 3) | (b >> 2)})`;
+    ctx2d.globalAlpha = Math.max(0, Math.min(1, al / 255));
+    const cl = L[o + 5], ct = L[o + 6], cr = L[o + 7], cb = L[o + 8];
+    const clipped = x < cl || y < ct || x + 64 > cr || y + 24 > cb;
+    if (clipped) { ctx2d.save(); ctx2d.beginPath(); ctx2d.rect(cl * k, ct * k, (cr - cl + 1) * k, (cb - ct + 1) * k); ctx2d.clip(); }
+    ctx2d.fillText(t.s, x * k, (y + t.asc) * k);
+    if (clipped) ctx2d.restore();
+  }
+  ctx2d.globalAlpha = 1;
 }
 const src = document.createElement('canvas'); let srcCtx = null;
 
