@@ -547,7 +547,7 @@ int hle_pad_shift;
 typedef struct { uint32_t addr, orig; void (*fn)(void); } Hook;
 static Hook hooks[8]; static int nhooks;
 static uint16_t pend_id[64]; static uint8_t pend_n[64];
-static struct { uint32_t item, lr; uint8_t old; } restore[32]; static int nrestore;
+static struct { uint32_t item, lr; uint8_t bytes[152]; } restore[8]; static int nrestore;
 #define T_ACQRET 0x3F0
 int hle_boss_sets, hle_boss_plus;
 static void pend_add(uint32_t id) {
@@ -594,11 +594,58 @@ static void boss_drop_hook(void) {
   }
   memcpy(R, save, sizeof save);
 }
+// Best options for a boss-dropped piece: epic grade, all three option slots filled with top-level souls at max value.
+// Which soul fits which equipment is decided by the game's own IsMountSoul.
+static struct { int ok; uint8_t cat, max; } soulinfo[30];   // Lv4 soul table ids 5120..5149
+static int soul_loaded;
+static void load_souls(void) {
+  uint32_t fLoad = hle_sym("IItem_Load"), fDel = hle_sym("IItem_Delete"); soul_loaded = 1;
+  if (!fLoad || !fDel) return;
+  for (int i = 0; i < 30; i++) {
+    uint32_t it = cpu_call(fLoad, 1, 5120 + i);
+    if (it && rd8(it) == 3 && rd16(it + 2) == 5120 + i) { soulinfo[i].ok = 1; soulinfo[i].cat = rd8(it + 78); soulinfo[i].max = rd8(it + 0x51); }
+    if (it) cpu_call(fDel, 1, it);
+  }
+}
+static void best_options(uint32_t it) {
+  static const uint16_t p_sword[] = {5120, 5130, 5123, 5131, 5132, 5124, 5140, 0}, p_gun[] = {5121, 5130, 5123, 5131, 5132, 5124, 5142, 0};
+  static const uint16_t p_magic[] = {5122, 5130, 5123, 5126, 5132, 5125, 5144, 0}, p_armor[] = {5134, 5141, 5136, 5135, 5138, 5133, 5137, 0};
+  static const uint16_t p_acc[] = {5130, 5148, 5149, 5140, 5141, 5146, 0};
+  uint32_t fMount = hle_sym("IEO_Player_IsMountSoul"), fReg = hle_sym("IRegSoul_Get");
+  if (!fMount || !fReg) return;
+  if (!soul_loaded) load_souls();
+  int type = (int8_t)rd8(it + 4); if (type < 0 || type > 6) return;
+  int magic = (int16_t)rd16(it + 74 + 7 * 2) > (int16_t)rd16(it + 74 + 5 * 2) && (int16_t)rd16(it + 74 + 7 * 2) > (int16_t)rd16(it + 74 + 6 * 2);
+  const uint16_t *pref = type == 2 ? (magic ? p_magic : p_sword) : type == 4 ? (magic ? p_magic : p_gun) : type == 6 ? p_acc : p_armor;
+  uint32_t fake = g_malloc(96); memset(mem + fake, 0, 96);
+  uint16_t pick[3]; int n = 0;
+  for (int pass = 0; pass < 2 && n < 3; pass++) {
+    for (int k = 0; n < 3 && (pass ? k < 30 : pref[k] != 0); k++) {
+      uint16_t id = pass ? (uint16_t)(5120 + k) : pref[k]; int idx = id - 5120, dup = 0;
+      if (idx < 0 || idx >= 30 || !soulinfo[idx].ok) continue;
+      for (int j = 0; j < n; j++) if (pick[j] == id) dup = 1;
+      if (dup) continue;
+      wr8(fake + 78, soulinfo[idx].cat);
+      if (cpu_call(fMount, 2, it, fake)) pick[n++] = id;
+    }
+  }
+  g_free(fake);
+  if (!n) return;
+  wr8(it + 5, 3);
+  for (int i = 0; i < 3; i++) {
+    uint32_t reg = i < n ? cpu_call(fReg, 1, pick[i]) : 0;
+    wr32(it + 0x84 + (uint32_t)i * 4, reg); wr16(it + 144 + (uint32_t)i * 2, i < n && reg ? soulinfo[pick[i] - 5120].max : 0);
+  }
+}
 static void acq_hook(void) {
   uint32_t it = R[1];
-  if (it > heap_start && it < heap_top && rd8(it) == 1 && nrestore < 32 && pend_take(rd16(it + 2))) {
-    restore[nrestore].item = it; restore[nrestore].old = rd8(it + 0x6c); restore[nrestore].lr = R[14]; nrestore++;
+  if (it > heap_start && it < heap_top && rd8(it) == 1 && nrestore < 8 && pend_take(rd16(it + 2))) {
+    uint32_t save[16]; memcpy(save, R, sizeof save);
+    restore[nrestore].item = it; memcpy(restore[nrestore].bytes, mem + it, 152); restore[nrestore].lr = save[14]; nrestore++;
     if (rd8(it + 0x6c) < 3) wr8(it + 0x6c, 3);   // upgrade count is stored as count+1 -> "+2"
+    best_options(it);
+    memcpy(R, save, sizeof save);
+    if (rd8(it + 5) == 3 && rd32(it + 0x84)) R[3] = 0;   // options are already set: skip the game's random roll
     R[14] = TRAP_BASE + T_ACQRET * 4;             // come back to us when AcqItem2 returns, to undo the template change
     hle_boss_plus++;
   }
@@ -617,12 +664,27 @@ static uint8_t *txt_arena; static uint32_t txt_used;
 static void rect_copy(uint8_t *dst, const uint8_t *fbp, const TxtDraw *t) {
   for (int r = 0; r < t->rh; r++) memcpy(dst + r * t->rw * 2, fbp + ((t->ry + r) * hle_fb_w + t->rx) * 2, (size_t)t->rw * 2);
 }
+// glyph pointer -> text id (the glyph struct itself must stay untouched: the game uses all of its fields)
+#define GMAP 8192
+static uint32_t gmap_key[GMAP]; static uint16_t gmap_val[GMAP];
+void hle_glyph_tag(uint32_t id) {
+  uint32_t var = rd32(so_base + 0xfee7c + 0x5e0); if (var < so_base || var >= heap_top) return;
+  uint32_t g = rd32(var); if (!g) return;
+  uint32_t h = (g >> 3) & (GMAP - 1);
+  for (int i = 0; i < GMAP; i++, h = (h + 1) & (GMAP - 1)) if (!gmap_key[h] || gmap_key[h] == g) { gmap_key[h] = g; gmap_val[h] = (uint16_t)id; return; }
+}
+static int glyph_id(uint32_t g) {
+  uint32_t h = (g >> 3) & (GMAP - 1);
+  for (int i = 0; i < GMAP; i++, h = (h + 1) & (GMAP - 1)) { if (!gmap_key[h]) return -1; if (gmap_key[h] == g) return gmap_val[h] == 0xffff ? -1 : gmap_val[h]; }
+  return -1;
+}
 static void txt_hook(void) {
   uint32_t g = R[0]; txt_cur = -1;
-  if (!hle_fb || !g || (rd32(g) >> 16) != 0x5449 || ntxt >= MAXTXT) return;
+  int gid = hle_fb && g ? glyph_id(g) : -1;
+  if (gid < 0 || ntxt >= MAXTXT) return;
   if (!txt_arena) txt_arena = malloc(TXT_ARENA);
   TxtDraw *t = &txt[ntxt];
-  t->id = (int32_t)(rd32(g) & 0xffff); t->x = (int32_t)R[2]; t->y = (int32_t)R[3] - (int32_t)R[1];
+  t->id = gid; t->x = (int32_t)R[2]; t->y = (int32_t)R[3] - (int32_t)R[1];
   t->color = (int32_t)(STK(0) & 0xffff); t->alpha = (int32_t)STK(1);
   t->cl = (int32_t)STK(2); t->ct = (int32_t)STK(3); t->cr = (int32_t)STK(4); t->cb = (int32_t)STK(5);
   int x0 = t->x, y0 = t->y, x1 = t->x + (int32_t)rd32(g + 4), y1 = t->y + (int32_t)rd32(g + 8);
@@ -650,7 +712,7 @@ int hle_txt_resolve(uint8_t *frame, int32_t *out, int max) {
   for (int i = 0; i < ntxt && n < max; i++) if (txt[i].vis) { memcpy(out + n * 9, &txt[i], 9 * sizeof(int32_t)); n++; }
   return n;
 }
-static uint32_t acq_return(void) { if (nrestore <= 0) die("acq return underflow"); nrestore--; wr8(restore[nrestore].item + 0x6c, restore[nrestore].old); return restore[nrestore].lr; }
+static uint32_t acq_return(void) { if (nrestore <= 0) die("acq return underflow"); nrestore--; memcpy(mem + restore[nrestore].item, restore[nrestore].bytes, 152); return restore[nrestore].lr; }
 void hle_hook(uint32_t pc) {
   for (int i = 0; i < nhooks; i++) if (hooks[i].addr == pc) { uint32_t orig = hooks[i].orig; hooks[i].fn(); arm_exec(orig, pc); return; }
   die("unknown hook at %x", pc);

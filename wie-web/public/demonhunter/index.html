@@ -209,7 +209,7 @@ const docFiles = new Map();
 let wasmBytes = null;
 async function machine(apk, so) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, { env });
-  ex = instance.exports; mem = ex.memory;
+  ex = instance.exports; mem = ex.memory; window.__ex = ex;
   if (ex.dh_set_pad) ex.dh_set_pad(+$('padShift').value || 0);
   addFile('/data/app/base.apk', apk);
   for (const [name, bytes] of docFiles) addFile(name, bytes);

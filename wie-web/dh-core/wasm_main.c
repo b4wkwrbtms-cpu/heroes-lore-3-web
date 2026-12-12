@@ -19,11 +19,11 @@ static struct { uint32_t obj, size; } fonts[64]; static int nfonts;
 #define MAXTEXT 4096
 static struct { char s[44]; uint8_t len, size; } texts[MAXTEXT]; static int ntexts;
 static uint32_t text_intern(const char *s, int len, uint32_t size) {
-  if (len <= 0 || len > 44) return 0;
-  for (int i = 0; i < ntexts; i++) if (texts[i].len == len && texts[i].size == size && !memcmp(texts[i].s, s, (size_t)len)) return 0x54490000u | (uint32_t)i;
-  if (ntexts >= MAXTEXT) return 0;
+  if (len <= 0 || len > 44) return 0xffff;
+  for (int i = 0; i < ntexts; i++) if (texts[i].len == len && texts[i].size == size && !memcmp(texts[i].s, s, (size_t)len)) return (uint32_t)i;
+  if (ntexts >= MAXTEXT) return 0xffff;
   memcpy(texts[ntexts].s, s, (size_t)len); texts[ntexts].len = (uint8_t)len; texts[ntexts].size = (uint8_t)size;
-  return 0x54490000u | (uint32_t)ntexts++;
+  return (uint32_t)ntexts++;
 }
 static uint8_t textbuf[512 * 64];
 static uint32_t S(const char *n) { return hle_sym(n); }
@@ -41,7 +41,10 @@ uint32_t plat_java(const char *cls, const char *name, const char *sig, uint32_t 
       int adv = js_text(size, s, len, textbuf, (int)sizeof textbuf, wh);
       if (wh[0] <= 0 || wh[1] <= 0) { wh[0] = 1; wh[1] = 1; textbuf[0] = 0; }
       uint32_t b = j_new_bytes(textbuf, wh[0] * wh[1]);
-      return cpu_call(S("Java_com_bicore_Font_setStringData"), 8, g_env, obj, (uint32_t)adv, (uint32_t)wh[1], text_intern(s, len, size), (uint32_t)wh[0], (uint32_t)wh[1], b);
+      uint32_t tid = text_intern(s, len, size);
+      uint32_t r = cpu_call(S("Java_com_bicore_Font_setStringData"), 8, g_env, obj, (uint32_t)adv, (uint32_t)wh[1], 0, (uint32_t)wh[0], (uint32_t)wh[1], b);
+      hle_glyph_tag(tid);
+      return r;
     }
     return 0;
   }
@@ -99,6 +102,17 @@ EXP(dh_text_list) int32_t *dh_text_list(void) { return txtlist; }
 EXP(dh_text_ptr) const char *dh_text_ptr(int id) { return id >= 0 && id < ntexts ? texts[id].s : 0; }
 EXP(dh_text_len) int dh_text_len(int id) { return id >= 0 && id < ntexts ? texts[id].len : 0; }
 EXP(dh_text_size) int dh_text_size(int id) { return id >= 0 && id < ntexts ? texts[id].size : 0; }
+void hle_test_pend(uint32_t id);
+// 시험용: 보스가 떨어뜨린 것과 같은 처리(+2, 최고 옵션)로 장비 하나를 인벤토리에 넣는다
+EXP(dh_test_give) int dh_test_give(uint32_t id) {
+  if (!started) return 0;
+  uint32_t pl = cpu_call(S("IGM_GetPlayerGObject"), 1, 0); if (!pl) return 0;
+  uint32_t pd = rd32(pl + 0x40), out = g_malloc(16); hle_test_pend(id);
+  uint32_t it = cpu_call(S("IItem_Load"), 1, id);
+  uint32_t r = cpu_call(S("IEO_Player_AcqItem2"), 5, pd, it, 1, 1, out);
+  cpu_call(S("IItem_Delete"), 1, it); g_free(out); j_gc();
+  return (int)r;
+}
 EXP(dh_set_pad) void dh_set_pad(int px) { hle_pad_shift = px; }
 EXP(dh_set_hires) void dh_set_hires(int on) { hires_text = on; }
 EXP(dh_width) uint32_t dh_width(void) { return W; }
