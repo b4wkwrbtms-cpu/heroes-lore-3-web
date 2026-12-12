@@ -11,7 +11,8 @@
 <meta name="apple-mobile-web-app-title" content="데몬헌터">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" id="touchIcon" href="icon.png">
+<script>try { const i = localStorage.getItem('dh.icon'); if (i) document.getElementById('touchIcon').href = i; } catch (e) {}</script>
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #e8e4d8; font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #stage { position: fixed; inset: 0; touch-action: none; }
@@ -32,6 +33,7 @@
 <div id="home">
   <h1>데몬헌터 플레이어</h1>
   <p>게임 APK 파일을 한 번 골라 주면 이 기기에 넣어 두고 실행합니다. 화면은 가로로 돌려서 하세요.</p>
+  <p>원래 게임 아이콘으로 홈 화면에 넣으려면: APK를 한 번 실행한 뒤 이 페이지를 사파리에서 다시 열어 “홈 화면에 추가”를 하세요.</p>
   <button id="resume" hidden>이어서 하기</button>
   <label class="btn" id="pickLabel">APK 파일 고르기<input id="pick" type="file" hidden></label>
   <button id="forget" class="sub" hidden>넣어 둔 APK 지우기</button>
@@ -217,9 +219,30 @@ async function machine(apk, so) {
   for (const [name, bytes] of docFiles) addFile(name, bytes);
   const sp = put(so); ex.dh_boot(sp, so.length, 800, 480); ex.dh_free(sp);
 }
+// 홈 화면 아이콘: 넣은 APK 안에 든 게임 아이콘(가장 큰 정사각형 PNG)을 꺼내 쓴다. 저장소에는 올리지 않는다.
+async function useApkIcon(apk, zip) {
+  try {
+    let best = null, bestW = 0;
+    for (const k of zip.keys()) {
+      if (!/^res\/.*\.png$/.test(k)) continue;
+      const b = await zipRead(apk, zip.get(k));
+      if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50) continue;
+      const w = (b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]) >>> 0, h = (b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]) >>> 0;
+      if (w === h && w >= 48 && w > bestW) { best = b.slice(); bestW = w; }
+    }
+    if (!best) return;
+    const img = await createImageBitmap(new Blob([best], { type: 'image/png' }));
+    const c = document.createElement('canvas'); c.width = c.height = 180;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, 180, 180);
+    const url = c.toDataURL('image/png');
+    document.getElementById('touchIcon').href = url;
+    try { localStorage.setItem('dh.icon', url); } catch (e) {}
+  } catch (e) {}
+}
 async function boot(apk) {
   say('게임을 준비하는 중…');
   const zip = zipIndex(apk);
+  useApkIcon(apk, zip);
   // 32비트 ARM 게임 코드를 찾는다: armeabi-v7a 폴더가 우선, 없으면 다른 폴더에 든 32비트 ARM .so (64비트 포장판)
   const cands = [...zip.keys()].filter(k => /^lib\/[^/]+\/.+\.so$/.test(k)).sort((a, b) => (/armeabi/.test(b) - /armeabi/.test(a)) || (/arm32/.test(b) - /arm32/.test(a)));
   let so = null;

@@ -545,11 +545,11 @@ void hle_trap(uint32_t pc) {
 // normally drop ONE entry of it. Hook: drop the whole set, and give each piece +2 when it is picked up.
 int hle_pad_shift, hle_pad_shift_r;
 typedef struct { uint32_t addr, orig; void (*fn)(void); } Hook;
-static Hook hooks[12]; static int nhooks;
+static Hook hooks[24]; static int nhooks;
 static uint16_t pend_id[64]; static uint8_t pend_n[64];
 static struct { uint32_t item, lr; uint8_t bytes[152]; } restore[8]; static int nrestore;
 #define T_ACQRET 0x3F0
-int hle_boss_sets, hle_boss_plus;
+int hle_boss_sets, hle_boss_plus, hle_boss_up = 9;
 static void pend_add(uint32_t id) {
   for (int i = 0; i < 64; i++) if (pend_n[i] && pend_id[i] == id) { if (pend_n[i] < 250) pend_n[i]++; return; }
   for (int i = 0; i < 64; i++) if (!pend_n[i]) { pend_id[i] = (uint16_t)id; pend_n[i] = 1; return; }
@@ -639,10 +639,15 @@ static void best_options(uint32_t it) {
 }
 static void acq_hook(void) {
   uint32_t it = R[1];
+  // a soul bought in the local shop: give it the highest value it can roll
+  if ((R[14] == so_base + 0x7e7f4 || R[14] == so_base + 0x7e910) && it > heap_start && it < heap_top && rd8(it) == 3 && rd8(it + 0x51) >= rd8(it + 0x50)) {
+    if (hle_trace) logf_("shop soul %d value %d -> %d (range %d..%d)", rd16(it + 2), rd16(it + 82), rd8(it + 0x51), rd8(it + 0x50), rd8(it + 0x51));
+    wr16(it + 82, rd8(it + 0x51));
+  }
   if (it > heap_start && it < heap_top && rd8(it) == 1 && nrestore < 8 && pend_take(rd16(it + 2))) {
     uint32_t save[16]; memcpy(save, R, sizeof save);
     restore[nrestore].item = it; memcpy(restore[nrestore].bytes, mem + it, 152); restore[nrestore].lr = save[14]; nrestore++;
-    if (rd8(it + 0x6c) < 3) wr8(it + 0x6c, 3);   // upgrade count is stored as count+1 -> "+2"
+    if (rd8(it + 0x6c) < hle_boss_up + 1) wr8(it + 0x6c, (uint8_t)(hle_boss_up + 1));   // upgrade count is stored as count+1
     best_options(it);
     memcpy(R, save, sizeof save);
     if (rd8(it + 5) == 3 && rd32(it + 0x84)) R[3] = 0;   // options are already set: skip the game's random roll
@@ -719,11 +724,67 @@ void hle_hook(uint32_t pc) {
 }
 static void pad_hook(void) { R[9] += (uint32_t)hle_pad_shift; R[11] += (uint32_t)hle_pad_shift; }
 static void pad_r_hook(void) { R[1] -= (uint32_t)hle_pad_shift_r; R[10] -= (uint32_t)hle_pad_shift_r; R[8] -= (uint32_t)hle_pad_shift_r; }
-static void install_hook(uint32_t addr, uint32_t expect, void (*fn)(void)) {
-  if (rd32(addr) != expect || nhooks >= 12) { logf_("hook at %x skipped (code differs)", addr); return; }
-  hooks[nhooks].addr = addr; hooks[nhooks].orig = expect; hooks[nhooks].fn = fn; nhooks++;
+// growth rules: exp x2.5 (monster kills and quest rewards), +5 stat points and +10 skill points per level
+int hle_free_shop = 1, hle_wing_toggle = 1, hle_buff_forever = 1;
+int hle_exp_x10 = 25, hle_stat_per_lv = 5, hle_skill_per_lv = 10;
+static void exp_hook(void) { if ((int32_t)R[3] > 0) R[3] = (uint32_t)((int32_t)R[3] * hle_exp_x10 / 10); }
+static void qexp_hook(void) { if ((int32_t)R[4] > 0) R[4] = (uint32_t)((int32_t)R[4] * hle_exp_x10 / 10); }
+static void install_hook2(uint32_t addr, uint32_t expect, uint32_t run, void (*fn)(void));
+// local shop tables in the game's data, reached through the GOT: display item, price, item given, count (19 entries each).
+// They are replaced by larger tables of our own so that the list can be longer.
+#define GOT_BASE 0xfee7c
+#define SHOP_DP 0x10074c
+#define SHOP_MONEY 0x100774
+#define SHOP_ITEM 0x10079c
+#define SHOP_CNT 0x1007c4
+#define SHOP_MAX 64
+static int shop_cash; static uint16_t shop_keep[3][19]; static uint32_t shop_tbl;
+static void shop_cash_hook(void) { shop_cash = 1; R[0] = 48; }
+static void shop_cubic_hook(void) { shop_cash = 0; }
+static void shop_list_hook(void) {
+  static const uint16_t pack_dp[6] = {5633, 5634, 5635, 5636, 5849, 5850}, pack_n[6] = {20, 45, 70, 95, 170, 250};
+  if (!shop_tbl) {
+    for (int i = 0; i < 19; i++) { shop_keep[0][i] = rd16(so_base + SHOP_DP + 2 * i); shop_keep[1][i] = rd16(so_base + SHOP_ITEM + 2 * i); shop_keep[2][i] = rd16(so_base + SHOP_CNT + 2 * i); }
+    shop_tbl = g_malloc(4 * SHOP_MAX * 2);
+    wr32(so_base + GOT_BASE + 0x984, shop_tbl); wr32(so_base + GOT_BASE + 0x734, shop_tbl + SHOP_MAX * 2);
+    wr32(so_base + GOT_BASE + 0x4c8, shop_tbl + SHOP_MAX * 4); wr32(so_base + GOT_BASE + 0x1298, shop_tbl + SHOP_MAX * 6);
+  }
+  uint32_t dp = shop_tbl, money = shop_tbl + SHOP_MAX * 2, item = shop_tbl + SHOP_MAX * 4, cnt = shop_tbl + SHOP_MAX * 6; int n = 0;
+#define SHOP_ADD(d, it, c) do { wr16(dp + 2 * n, (uint16_t)(d)); wr16(item + 2 * n, (uint16_t)(it)); wr16(cnt + 2 * n, (uint16_t)(c)); wr16(money + 2 * n, 0); n++; } while (0)
+  if (shop_cash) { for (int i = 0; i < 6; i++) SHOP_ADD(pack_dp[i], 5632, pack_n[i]); }
+  else {
+    for (int i = 0; i < 19; i++) SHOP_ADD(shop_keep[0][i], shop_keep[1][i], i >= 15 ? 100 : shop_keep[2][i]);   // potions: 100 per purchase
+    for (int id = 5120; id <= 5149; id++) SHOP_ADD(id, id, 1);                                                  // every top-tier soul
+    for (int id = 5376; id <= 5378; id++) SHOP_ADD(id, id, 1);
+  }
+  wr32(so_base + 0x7de64, 0xe3560000 | (uint32_t)n);   // number of entries listed
+}
+static void shop_soul_label_hook(void) { uint32_t it = R[0]; if (it > heap_start && it < heap_top && rd8(it) == 3 && rd8(it + 0x51) >= rd8(it + 0x50)) wr16(it + 82, rd8(it + 0x51)); }
+// wing mode (the gauge skill): usable any time, stays on until its button is pressed again
+static int wing_off;
+static void wing_tick_hook(void) { int t = (int16_t)R[5]; if (wing_off) { if (t <= 0) wing_off = 0; } else if (t < 4) R[5] = (uint32_t)(t + 300); }
+static void wing_btn_hook(void) { uint32_t pd = R[10]; if ((int16_t)rd16(pd + 0x3ea) > 0) { wr16(pd + 0x3ea, 1); wing_off = 1; R[1] = 0; } }
+// buffs (def/regen/crit/atk/move/shield up) never run out: give back the tick the timer is about to take
+static void buff_hook(void) {
+  uint32_t save[16]; memcpy(save, R, sizeof save);
+  uint32_t arr = R[0], fCnt = hle_sym("IA_GetCount"), fAt = hle_sym("IA_Get");
+  if (arr && fCnt && fAt) {
+    uint32_t n = cpu_call(fCnt, 1, arr);
+    for (uint32_t i = 0; i < n && i < 32; i++) {
+      uint32_t e = cpu_call(fAt, 2, arr, i); if (!e) continue;
+      uint8_t ty = rd8(e); int t = (int16_t)rd16(e + 4);
+      if ((ty <= 1 || (ty >= 4 && ty <= 7)) && t > 0 && t < 30000) wr16(e + 4, (uint16_t)(t + 1));
+    }
+  }
+  memcpy(R, save, sizeof save);
+}
+// run = the instruction executed after the handler (normally the one that was replaced)
+static void install_hook2(uint32_t addr, uint32_t expect, uint32_t run, void (*fn)(void)) {
+  if (rd32(addr) != expect || nhooks >= 24) { logf_("hook at %x skipped (code differs)", addr); return; }
+  hooks[nhooks].addr = addr; hooks[nhooks].orig = run; hooks[nhooks].fn = fn; nhooks++;
   wr32(addr, 0xE7F000F0);
 }
+static void install_hook(uint32_t addr, uint32_t expect, void (*fn)(void)) { install_hook2(addr, expect, expect, fn); }
 
 // ---------------------------------------------------------------- loader
 void hle_init(uint32_t mem_bytes) {
@@ -798,6 +859,31 @@ void hle_load_so(const uint8_t *f, uint32_t size) {
   }
   // move the attack buttons (right side) to the left by hle_pad_shift_r: their base x sits in r1/r10/r8 at this point
   if (hle_pad_shift_r > 0 && hle_pad_shift_r <= 60) install_hook(so_base + 0x980e0, 0xe594002c, pad_r_hook);
+  if (hle_exp_x10 != 10) {
+    install_hook(so_base + 0x374a0, 0xe3530000, exp_hook);    // Monster_Run: r3 = exp for this kill, just before it is added
+    install_hook(so_base + 0x47b44, 0xe5960188, qexp_hook);   // Player_GiveQuest: r4 = quest exp reward
+  }
+  if (rd32(so_base + 0x4cfcc) == 0xe28a1002 && hle_stat_per_lv > 0 && hle_stat_per_lv < 256) wr32(so_base + 0x4cfcc, 0xe28a1000 | (uint32_t)hle_stat_per_lv);   // level up: stat points
+  if (rd32(so_base + 0x4cfe4) == 0xe2825001 && hle_skill_per_lv > 0 && hle_skill_per_lv < 256) wr32(so_base + 0x4cfe4, 0xe2825000 | (uint32_t)hle_skill_per_lv); // level up: skill points
+  if (hle_free_shop && rd32(so_base + 0x7de64) == 0xe3560013 && rd16(so_base + 0x100774) == 60 && rd32(so_base + GOT_BASE + 0x984) == so_base + SHOP_DP && rd32(so_base + GOT_BASE + 0x1298) == so_base + SHOP_CNT) {
+    // SHOP button: "cash shop" went to the (dead) billing server. Now both choices open the built-in local shop,
+    // the cash one listing the cubic packs, the cubic one its 19 items; everything costs 0, potions come 100 at a time.
+    install_hook2(so_base + 0x60c28, 0xebff43ce, 0xeaffffd2, shop_cash_hook);   // cash choice  -> continue at 0x60b78 (open local shop)
+    install_hook(so_base + 0x60b74, 0xe3a00030, shop_cubic_hook);               // cubic choice
+    install_hook(so_base + 0x7de04, 0xe3a0b007, shop_list_hook);                // just before the shop list is built
+    install_hook(so_base + 0x7de3c, 0xe798100b, shop_soul_label_hook);               // listed souls show the value they will have
+    if (rd32(so_base + 0x7e84c) == 0xebfeccc5) wr32(so_base + 0x7e84c, 0xea000010);   // after a purchase: no buy-log to the dead server, go straight to "purchase complete"
+    if (!memcmp(mem + so_base + 0xf6304, "%s X 10", 8)) memcpy(mem + so_base + 0xf6304, "%s X100", 8);   // potion labels in the shop
+    if (!memcmp(mem + so_base + 0xf630c, "%s X 2", 7)) memcpy(mem + so_base + 0xf630c, "%sX100", 7);
+    if (rd32(so_base + 0x7da08) == 0x93a05001 && rd32(so_base + 0x7da0c) == 0x9a000002) { wr32(so_base + 0x7da08, 0xe3a05000); wr32(so_base + 0x7da0c, 0xea00035d); }   // cubic packs: no payment prompt, hand them over like any other item
+  }
+  if (hle_wing_toggle && rd32(so_base + 0x61dc8) == 0x1affffe1 && rd32(so_base + 0x61ddc) == 0x1affffdc && rd32(so_base + 0x4bfd0) == 0x1afffe20 && rd32(so_base + 0x61d50) == 0x0a00001d) {
+    wr32(so_base + 0x61d50, 0xea00001d); wr32(so_base + 0x61dc8, 0xe1a00000); wr32(so_base + 0x61ddc, 0xe1a00000);   // wing button: shown without a full gauge, and while the mode is on
+    wr32(so_base + 0x4bfd0, 0xe1a00000);                                        // activation no longer needs a full gauge
+    install_hook(so_base + 0x4b070, 0xe18450bb, wing_tick_hook);                // the mode timer never reaches 0 by itself
+    install_hook(so_base + 0x60f18, 0xe5ca13ec, wing_btn_hook);                 // pressing the button while it is on turns it off
+  }
+  if (hle_buff_forever) install_hook(so_base + 0x4bb34, 0xebff7233, buff_hook); // Player_Run: just before the buff timers tick
   // boss drop hooks (only when this exact game build is loaded)
   install_hook(so_base + 0x332d0, 0xe59d802c, boss_drop_hook);   // Monster_DropItem: right after GetDropIdArray returns (r0 = drop array)
   install_hook(so_base + 0x47088, 0xe92d4ff0, acq_hook);
