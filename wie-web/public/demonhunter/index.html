@@ -258,11 +258,19 @@ function tick(now) {
   if (now < nextAt) return;
   nextAt = now + 33;
   let p;
+  const t0 = performance.now();
   try { p = ex.dh_frame(); } catch (e) { running = false; fail(e); return; }
+  window.__n = (window.__n || 0) + 1; window.__ms = performance.now() - t0;
   const w = ex.dh_width(), h = ex.dh_height(), cv = $('cv');
-  if (w !== W || h !== H) { W = w; H = h; cv.width = w; cv.height = h; ctx2d = cv.getContext('2d'); layout(); }
-  ctx2d.putImageData(new ImageData(new Uint8ClampedArray(mem.buffer, p, w * h * 4), w, h), 0, 0);
+  if (w !== W || h !== H) { W = w; H = h; src.width = w; src.height = h; srcCtx = src.getContext('2d'); layout(); }
+  srcCtx.putImageData(new ImageData(new Uint8ClampedArray(mem.buffer, p, w * h * 4), w, h), 0, 0);
+  // 선명하게: 정수배로 또렷하게 키운 뒤(픽셀 유지) 화면 크기에 맞춘다 → 흐릿하지 않고 계단도 덜 보인다
+  const k = Math.max(1, Math.min(5, Math.ceil(Math.max(sx, sy) * (window.devicePixelRatio || 1) - 0.01)));
+  if (cv.width !== w * k || cv.height !== h * k) { cv.width = w * k; cv.height = h * k; ctx2d = cv.getContext('2d'); }
+  ctx2d.imageSmoothingEnabled = false;
+  ctx2d.drawImage(src, 0, 0, w * k, h * k);
 }
+const src = document.createElement('canvas'); let srcCtx = null;
 
 // ---------- input: touch -> game pointer events (23 down, 24 up, 26 move) ----------
 const last = new Map();
