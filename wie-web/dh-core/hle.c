@@ -726,7 +726,7 @@ static void pad_hook(void) { R[9] += (uint32_t)hle_pad_shift; R[11] += (uint32_t
 static void pad_r_hook(void) { R[1] -= (uint32_t)hle_pad_shift_r; R[10] -= (uint32_t)hle_pad_shift_r; R[8] -= (uint32_t)hle_pad_shift_r; }
 // growth rules: exp x2.5 (monster kills and quest rewards), +5 stat points and +10 skill points per level
 int hle_free_shop = 1, hle_wing_toggle = 1, hle_buff_forever = 1;
-int hle_exp_x10 = 25, hle_stat_per_lv = 5, hle_skill_per_lv = 10;
+int hle_exp_x10 = 25, hle_stat_per_lv = 10, hle_skill_per_lv = 10;
 static void exp_hook(void) { if ((int32_t)R[3] > 0) R[3] = (uint32_t)((int32_t)R[3] * hle_exp_x10 / 10); }
 static void qexp_hook(void) { if ((int32_t)R[4] > 0) R[4] = (uint32_t)((int32_t)R[4] * hle_exp_x10 / 10); }
 static void install_hook2(uint32_t addr, uint32_t expect, uint32_t run, void (*fn)(void));
