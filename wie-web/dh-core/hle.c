@@ -773,7 +773,7 @@ static void buff_hook(void) {
     for (uint32_t i = 0; i < n && i < 32; i++) {
       uint32_t e = cpu_call(fAt, 2, arr, i); if (!e) continue;
       uint8_t ty = rd8(e); int t = (int16_t)rd16(e + 4);
-      if ((ty <= 1 || (ty >= 4 && ty <= 7)) && t > 0 && t < 30000) wr16(e + 4, (uint16_t)(t + 1));
+      if ((ty <= 1 || (ty >= 4 && ty <= 7) || ty == 21) && t > 0 && t < 30000) wr16(e + 4, (uint16_t)(t + 1));
     }
   }
   memcpy(R, save, sizeof save);
@@ -884,6 +884,8 @@ void hle_load_so(const uint8_t *f, uint32_t size) {
     install_hook(so_base + 0x60f18, 0xe5ca13ec, wing_btn_hook);                 // pressing the button while it is on turns it off
   }
   if (hle_buff_forever) install_hook(so_base + 0x4bb34, 0xebff7233, buff_hook); // Player_Run: just before the buff timers tick
+  // berserker mode (buff 21): no HP cut when it is cast, and potions stay usable while it is on
+  if (hle_buff_forever && rd32(so_base + 0x5133c) == 0xebffa9cb && rd32(so_base + 0x4563c) == 0x1affffee) { wr32(so_base + 0x5133c, 0xe1a00000); wr32(so_base + 0x4563c, 0xe1a00000); }
   // boss drop hooks (only when this exact game build is loaded)
   install_hook(so_base + 0x332d0, 0xe59d802c, boss_drop_hook);   // Monster_DropItem: right after GetDropIdArray returns (r0 = drop array)
   install_hook(so_base + 0x47088, 0xe92d4ff0, acq_hook);
