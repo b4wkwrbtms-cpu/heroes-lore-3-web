@@ -361,8 +361,17 @@ let kept = null;
 (async () => {
   await store.open();
   kept = await store.get('apk', 'main');
-  if (kept) { $('resume').hidden = false; $('forget').hidden = false; $('pickLabel').firstChild.textContent = '다른 APK 고르기'; }
+  if (kept) {
+    $('resume').hidden = false; $('forget').hidden = false; $('pickLabel').firstChild.textContent = '다른 APK 고르기';
+    // 한 번 넣어 둔 뒤에는 바로 시작한다. 2초 안에 화면을 누르면 이 설정 화면에 머문다.
+    let stay = false; const hold = () => { stay = true; say(''); };
+    addEventListener('pointerdown', hold, { once: true, capture: true });
+    say('곧 시작합니다… 설정을 바꾸려면 지금 화면을 누르세요');
+    setTimeout(() => { removeEventListener('pointerdown', hold, { capture: true }); if (!stay) $('resume').onclick(); }, 2000);
+  }
 })();
+// 자동으로 시작한 경우 소리는 첫 터치 때 켜진다
+addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 $('resume').onclick = async () => { audio.unlock(); try { await boot(new Uint8Array(await kept.arrayBuffer())); } catch (e) { say(''); fail(e); } };
 $('forget').onclick = async () => { await store.del('apk', 'main'); kept = null; $('resume').hidden = true; $('forget').hidden = true; say('넣어 둔 APK를 지웠습니다. 저장한 게임은 그대로 있습니다.'); };
 $('pick').onchange = async e => {
