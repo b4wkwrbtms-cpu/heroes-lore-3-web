@@ -29,7 +29,7 @@ void j_pin(uint32_t h);
 void j_gc(void);
 uint32_t hle_heap_used(void);
 void hle_frame_end(void);
-extern int hle_pad_shift;
+extern int hle_pad_shift, hle_pad_shift_r;
 extern uint32_t hle_fb; extern int hle_fb_w, hle_fb_h;
 void hle_txt_begin(void);
 void hle_glyph_tag(uint32_t id);

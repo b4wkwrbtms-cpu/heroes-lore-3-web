@@ -21,7 +21,7 @@
   #home p { margin: 0; max-width: 30em; color: #b9b2a3; }
   button, label.btn { font: inherit; font-weight: 600; color: #14110f; background: #f0c674; border: 0; border-radius: 10px; padding: 12px 22px; min-width: 200px; cursor: pointer; }
   button.sub { background: transparent; color: #b9b2a3; border: 1px solid #4a433a; font-weight: 400; }
-  #savesLabel, #fillLabel, #padLabel { color: #b9b2a3; font-size: 13px; }
+  #savesLabel, #fillLabel, #padLabel, #padLabelR { color: #b9b2a3; font-size: 13px; }
   #msg { min-height: 1.5em; color: #f0c674; white-space: pre-wrap; }
   #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #3b1212; color: #ffd9d9; padding: 10px 12px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; display: none; max-height: 40%; overflow: auto; -webkit-user-select: text; user-select: text; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -38,6 +38,7 @@
   <label id="savesLabel"><input id="useSaves" type="checkbox"> APK에 들어 있는 세이브도 불러오기 (빈 슬롯에만)</label>
   <label id="fillLabel"><input id="fill" type="checkbox"> 화면 꽉 채우기 (가로로 조금 늘어남)</label>
   <label id="padLabel">방향키 위치 <select id="padShift"><option value="0">원래 자리</option><option value="14">조금 오른쪽</option><option value="26" selected>오른쪽</option><option value="40">더 오른쪽</option></select></label>
+  <label id="padLabelR">공격키 위치 <select id="padShiftR"><option value="0">원래 자리</option><option value="14">조금 왼쪽</option><option value="26" selected>왼쪽</option><option value="40">더 왼쪽</option></select></label>
   <div id="msg"></div>
 </div>
 <div id="err"></div>
@@ -211,6 +212,7 @@ async function machine(apk, so) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, { env });
   ex = instance.exports; mem = ex.memory; window.__ex = ex;
   if (ex.dh_set_pad) ex.dh_set_pad(+$('padShift').value || 0);
+  if (ex.dh_set_pad_r) ex.dh_set_pad_r(+$('padShiftR').value || 0);
   addFile('/data/app/base.apk', apk);
   for (const [name, bytes] of docFiles) addFile(name, bytes);
   const sp = put(so); ex.dh_boot(sp, so.length, 800, 480); ex.dh_free(sp);
@@ -252,6 +254,8 @@ function layout() {
 }
 try { $('fill').checked = localStorage.getItem('dh.fill') === '1'; const ps = localStorage.getItem('dh.pad'); if (ps !== null) $('padShift').value = ps; } catch (e) {}
 $('padShift').onchange = () => { try { localStorage.setItem('dh.pad', $('padShift').value); } catch (e) {} };
+try { const pr = localStorage.getItem('dh.padr'); if (pr !== null) $('padShiftR').value = pr; } catch (e) {}
+$('padShiftR').onchange = () => { try { localStorage.setItem('dh.padr', $('padShiftR').value); } catch (e) {} };
 $('fill').onchange = () => { try { localStorage.setItem('dh.fill', $('fill').checked ? '1' : '0'); } catch (e) {} layout(); };
 addEventListener('resize', layout);
 

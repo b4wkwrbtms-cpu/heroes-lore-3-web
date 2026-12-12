@@ -114,6 +114,7 @@ EXP(dh_test_give) int dh_test_give(uint32_t id) {
   return (int)r;
 }
 EXP(dh_set_pad) void dh_set_pad(int px) { hle_pad_shift = px; }
+EXP(dh_set_pad_r) void dh_set_pad_r(int px) { hle_pad_shift_r = px; }
 EXP(dh_set_hires) void dh_set_hires(int on) { hires_text = on; }
 EXP(dh_width) uint32_t dh_width(void) { return W; }
 EXP(dh_height) uint32_t dh_height(void) { return H; }

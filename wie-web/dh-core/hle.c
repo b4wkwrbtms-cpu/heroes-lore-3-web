@@ -543,9 +543,9 @@ void hle_trap(uint32_t pc) {
 // ---------------------------------------------------------------- game hooks (boss drops)
 // Story bosses carry a drop group "id:w:a:b:c:d:e|id:w:..." (one full gear set for their level tier) and
 // normally drop ONE entry of it. Hook: drop the whole set, and give each piece +2 when it is picked up.
-int hle_pad_shift;
+int hle_pad_shift, hle_pad_shift_r;
 typedef struct { uint32_t addr, orig; void (*fn)(void); } Hook;
-static Hook hooks[8]; static int nhooks;
+static Hook hooks[12]; static int nhooks;
 static uint16_t pend_id[64]; static uint8_t pend_n[64];
 static struct { uint32_t item, lr; uint8_t bytes[152]; } restore[8]; static int nrestore;
 #define T_ACQRET 0x3F0
@@ -718,8 +718,9 @@ void hle_hook(uint32_t pc) {
   die("unknown hook at %x", pc);
 }
 static void pad_hook(void) { R[9] += (uint32_t)hle_pad_shift; R[11] += (uint32_t)hle_pad_shift; }
+static void pad_r_hook(void) { R[1] -= (uint32_t)hle_pad_shift_r; R[10] -= (uint32_t)hle_pad_shift_r; R[8] -= (uint32_t)hle_pad_shift_r; }
 static void install_hook(uint32_t addr, uint32_t expect, void (*fn)(void)) {
-  if (rd32(addr) != expect || nhooks >= 8) { logf_("hook at %x skipped (code differs)", addr); return; }
+  if (rd32(addr) != expect || nhooks >= 12) { logf_("hook at %x skipped (code differs)", addr); return; }
   hooks[nhooks].addr = addr; hooks[nhooks].orig = expect; hooks[nhooks].fn = fn; nhooks++;
   wr32(addr, 0xE7F000F0);
 }
@@ -795,6 +796,8 @@ void hle_load_so(const uint8_t *f, uint32_t size) {
     wr32(so_base + 0x9810c, 0xe3a01000 | n); wr32(so_base + 0x9814c, 0xe3a01000 | n); wr32(so_base + 0x981a0, 0xe3a01000 | n);
     install_hook(so_base + 0x98540, 0xeafffee6, pad_hook);   // keypad-size-option path: right/down button x are computed, add the shift there
   }
+  // move the attack buttons (right side) to the left by hle_pad_shift_r: their base x sits in r1/r10/r8 at this point
+  if (hle_pad_shift_r > 0 && hle_pad_shift_r <= 60) install_hook(so_base + 0x980e0, 0xe594002c, pad_r_hook);
   // boss drop hooks (only when this exact game build is loaded)
   install_hook(so_base + 0x332d0, 0xe59d802c, boss_drop_hook);   // Monster_DropItem: right after GetDropIdArray returns (r0 = drop array)
   install_hook(so_base + 0x47088, 0xe92d4ff0, acq_hook);
