@@ -884,6 +884,8 @@ void hle_load_so(const uint8_t *f, uint32_t size) {
     install_hook(so_base + 0x60f18, 0xe5ca13ec, wing_btn_hook);                 // pressing the button while it is on turns it off
   }
   if (hle_buff_forever) install_hook(so_base + 0x4bb34, 0xebff7233, buff_hook); // Player_Run: just before the buff timers tick
+  // skill window: a skill can be raised with skill points alone (no character-level or prerequisite-skill check)
+  if (rd32(so_base + 0x6f140) == 0xe1d130f0 && rd32(so_base + 0x6f144) == 0xe3022717) { wr32(so_base + 0x6f140, 0xe3a00001); wr32(so_base + 0x6f144, 0xe12fff1e); }
   // berserker mode (buff 21): no HP cut when it is cast, and potions stay usable while it is on
   if (hle_buff_forever && rd32(so_base + 0x5133c) == 0xebffa9cb && rd32(so_base + 0x4563c) == 0x1affffee) { wr32(so_base + 0x5133c, 0xe1a00000); wr32(so_base + 0x4563c, 0xe1a00000); }
   // boss drop hooks (only when this exact game build is loaded)
