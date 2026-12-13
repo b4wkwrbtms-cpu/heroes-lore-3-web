@@ -1,7 +1,7 @@
 // 2011 슈퍼사커 player: runs the game's 32-bit ARM engine (the Thumb library the Android release keeps inside
 // its arm64 library) in sscore.wasm and shows it on an iPhone in landscape. The game draws its own touch
 // buttons (CLR/OK and the play pad); the page hands it the fingers with their pointer ids.
-const VERSION = "1";
+const VERSION = "2";
 const $ = id => document.getElementById(id);
 
 // ---------------------------------------------------------------------------------------------
@@ -138,11 +138,18 @@ async function importGame(file, progress) {
   let entries = await readZip(file);
   const libs = es => es.filter(e => /^lib\/[^/]+\/libgameDSO\.so$/.test(e.name));
   if (!libs(entries).length) {
-    const inner = entries.find(e => /\.apk$/i.test(e.name));
-    if (!inner) throw new Error("zip 안에서 슈퍼사커 apk를 찾지 못했어요");
-    progress(0.05);
-    apk = new Blob([await zipData(file, inner)]);
-    entries = await readZip(apk);
+    // an apk inside a zip: skip the "._" copies macOS and iPhone zips add (__MACOSX/), try every apk in it
+    const inner = entries.filter(e => /\.apk$/i.test(e.name) && !/(^|\/)__MACOSX\//.test(e.name) && !/(^|\/)\._/.test(e.name));
+    let found = false;
+    for (const e of inner) {
+      progress(0.05);
+      try {
+        const blob = new Blob([await zipData(file, e)]);
+        const es = await readZip(blob);
+        if (libs(es).length) { apk = blob; entries = es; found = true; break; }
+      } catch {}
+    }
+    if (!found) throw new Error("zip 안에서 슈퍼사커 apk를 찾지 못했어요");
   }
   let engine = null;
   // the 32-bit engine itself first, then the one inside the 64-bit library
