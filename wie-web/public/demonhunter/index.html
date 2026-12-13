@@ -26,11 +26,20 @@
   #savesLabel, #fillLabel, #padLabel, #padLabelR { color: #b9b2a3; font-size: 13px; }
   #msg { min-height: 1.5em; color: #f0c674; white-space: pre-wrap; }
   #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #3b1212; color: #ffd9d9; padding: 10px 12px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; display: none; max-height: 40%; overflow: auto; -webkit-user-select: text; user-select: text; }
+  #guide { position: fixed; left: 50%; top: 50%; pointer-events: none; display: none; font-size: 12px; line-height: 1.45; color: #f3ead8; }
+  #gpill { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); max-width: 62%; pointer-events: auto; background: rgba(12,10,8,.78); border: 1px solid #8a6f33; border-radius: 12px; padding: 3px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-weight: 400; color: #f3ead8; }
+  #gpanel { position: absolute; left: 50%; top: 30px; transform: translateX(-50%); width: min(92%, 520px); max-height: calc(100% - 40px); overflow: auto; pointer-events: auto; background: rgba(14,12,10,.94); border: 1px solid #8a6f33; border-radius: 10px; padding: 8px 12px; display: none; -webkit-overflow-scrolling: touch; }
+  #gpanel h3 { margin: 6px 0 2px; font-size: 13px; color: #f0c674; }
+  #gpanel .q { border-top: 1px solid #3a332a; padding: 6px 0; }
+  #gpanel .q.pin h3::before { content: "▶ "; }
+  #gpanel ol { margin: 2px 0 2px 1.4em; padding: 0; }
+  #gpanel .dim { color: #a79f8f; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="cv"></canvas></div>
+<div id="guide"><button id="gpill" type="button">길잡이</button><div id="gpanel"></div></div>
 <div id="home">
   <h1>데몬헌터 플레이어</h1>
   <p>게임 APK 파일을 한 번 골라 주면 이 기기에 넣어 두고 실행합니다. 화면은 가로로 돌려서 하세요.</p>
@@ -282,6 +291,48 @@ try { const pr = localStorage.getItem('dh.padr'); if (pr !== null) $('padShiftR'
 $('padShiftR').onchange = () => { try { localStorage.setItem('dh.padr', $('padShiftR').value); } catch (e) {} };
 $('fill').onchange = () => { try { localStorage.setItem('dh.fill', $('fill').checked ? '1' : '0'); } catch (e) {} layout(); };
 addEventListener('resize', layout);
+
+// ── 퀘스트 길잡이: 지금 있는 맵에서 퀘스트 목적지까지 어느 출구로 나가야 하는지 알려 준다 ──
+let GUIDE = null, gPin = 0, gOpen = false;
+fetch('guide.json').then(r => r.json()).then(j => { GUIDE = j; }).catch(() => {});
+function gRoute(from, targets) {
+  const M = GUIDE.maps, want = new Set(targets.map(String)); from = String(from);
+  if (!M[from]) return null; if (want.has(from)) return [];
+  const prev = new Map([[from, null]]), q = [from];
+  while (q.length) {
+    const c = q.shift();
+    for (const [lab, to, lock] of M[c].x) { const t = String(to); if (prev.has(t) || !M[t]) continue; prev.set(t, [c, lab, lock]); if (want.has(t)) { const path = []; let k = t; while (prev.get(k)) { const [p, l, lk] = prev.get(k); path.unshift({ from: p, lab: l, to: k, lock: lk }); k = p; } return path; } q.push(t); }
+  }
+  return null;
+}
+const gName = id => { const m = GUIDE.maps[String(id)]; return m ? (m.a ? m.a + ' ' : '') + m.n : '알 수 없는 곳'; };
+function gStep(st) { return st.lab + ' → ' + GUIDE.maps[st.to].n + (st.lock ? ' (조건 있는 길)' : ''); }
+function gUpdate() {
+  const box = $('guide'); if (!GUIDE || !ex || !running) { box.style.display = 'none'; return; }
+  const cur = ex.dh_cur_map(); if (cur < 0 || !GUIDE.maps[String(cur)]) { box.style.display = 'none'; return; }
+  const vw = innerWidth, vh = innerHeight, aw = rot ? vh : vw, ah = rot ? vw : vh;
+  box.style.display = 'block'; box.style.width = aw + 'px'; box.style.height = ah + 'px'; box.style.transform = `translate(-50%, -50%)${rot ? ' rotate(90deg)' : ''}`;
+  const n = ex.dh_quest_count(), ids = Array.from(new Int32Array(mem.buffer, ex.dh_quest_list(), n));
+  const qs = ids.map(id => ({ id, q: GUIDE.quests[String(id)] })).filter(o => o.q);
+  if (!qs.some(o => o.id === gPin)) gPin = qs.length ? qs[0].id : 0;
+  let pill = '길잡이 · 진행 중인 퀘스트 없음', html = '<div class="dim">지금 있는 곳: ' + gName(cur) + '</div>';
+  for (const { id, q } of qs) {
+    const path = q.t.length ? gRoute(cur, q.t) : null; let body, short;
+    if (!q.t.length) { body = '<div class="dim">이 퀘스트는 목적지 정보를 찾지 못했습니다. 아래 설명을 참고하세요.</div>'; short = '목적지 정보 없음'; }
+    else if (!path) { body = '<div class="dim">여기서 가는 길을 찾지 못했습니다. 목적지: ' + q.t.slice(0, 3).map(gName).join(', ') + '</div>'; short = '길 못 찾음'; }
+    else if (!path.length) { body = '<div><b>도착했습니다.</b> 이 맵 안에서 ' + (q.k === 2 ? '몬스터를 잡으세요' : q.k === 1 ? '재료를 구하세요' : '대상을 찾으세요') + '.</div>'; short = '도착 · 이 맵 안에 있음'; }
+    else { body = '<div>목적지: <b>' + gName(path[path.length - 1].to) + '</b> (' + path.length + '맵 이동)</div><ol>' + path.slice(0, 8).map(st => '<li>' + gStep(st) + '</li>').join('') + '</ol>' + (path.length > 8 ? '<div class="dim">… 이후 ' + (path.length - 8) + '맵 더</div>' : ''); short = path[0].lab + ' → ' + GUIDE.maps[path[0].to].n + ' (' + path.length + '맵)'; }
+    let rep = '';
+    if (q.r && q.t.indexOf(q.r) < 0) { const back = gRoute(cur, [q.r]); rep = '<div class="dim">끝나면 보고할 곳: ' + gName(q.r) + (back && back.length ? ' · 여기서 ' + back[0].lab + ' 쪽, ' + back.length + '맵' : '') + '</div>'; }
+    html += '<div class="q' + (id === gPin ? ' pin' : '') + '" data-id="' + id + '"><h3>' + q.n + ' <span class="dim">· ' + q.w + '</span></h3>' + body + rep + '<div class="dim">' + q.d.split('\n')[0] + '</div></div>';
+    if (id === gPin) pill = q.n + ' · ' + short;
+  }
+  if (!qs.length && n) html += '<div class="dim">진행 중인 퀘스트가 이 길잡이 목록에 없습니다(헌터 퀘스트 등).</div>';
+  $('gpill').textContent = pill; if (gOpen) $('gpanel').innerHTML = html + '<div class="dim" style="padding-top:6px">퀘스트를 누르면 위 한 줄 안내에 그 퀘스트가 나옵니다. 위 줄을 다시 누르면 닫힙니다.</div>';
+}
+$('gpill').onclick = () => { gOpen = !gOpen; $('gpanel').style.display = gOpen ? 'block' : 'none'; gUpdate(); };
+$('gpanel').onclick = e => { const el = e.target.closest('.q'); if (el) { gPin = +el.dataset.id; gUpdate(); } };
+setInterval(gUpdate, 1500);
 
 function tick(now) {
   if (!running) return;

@@ -760,6 +760,25 @@ static void shop_list_hook(void) {
   wr32(so_base + 0x7de64, 0xe3560000 | (uint32_t)n);   // number of entries listed
 }
 static void shop_soul_label_hook(void) { uint32_t it = R[0]; if (it > heap_start && it < heap_top && rd8(it) == 3 && rd8(it + 0x51) >= rd8(it + 0x50)) wr16(it + 82, rd8(it + 0x51)); }
+// quest guide: where the player is and which quests are open (read-only)
+int hle_cur_map(void) {
+  uint32_t G = rd32(so_base + GOT_BASE + 0x4f4); if (!G || G >= heap_top) return -1;
+  uint32_t map = rd32(G + 0x98); if (map <= heap_start || map >= heap_top) return -1;
+  return (int16_t)rd16(map);
+}
+int hle_quest_ids(int32_t *out, int max) {
+  uint32_t fp = hle_sym("IGM_GetPlayerGObject"), fc = hle_sym("IA_GetCount"), fg = hle_sym("IA_Get"); if (!fp || !fc || !fg) return 0;
+  uint32_t save[16]; memcpy(save, R, sizeof save); int n = 0;
+  uint32_t pl = cpu_call(fp, 1, 0);
+  if (pl > heap_start && pl < heap_top) {
+    uint32_t pd = rd32(pl + 0x40), arr = pd > heap_start && pd < heap_top ? rd32(pd + 0x3a8) : 0;
+    if (arr > heap_start && arr < heap_top) {
+      int c = (int)cpu_call(fc, 1, arr);
+      for (int i = 0; i < c && n < max; i++) { uint32_t q = cpu_call(fg, 2, arr, i); if (q > heap_start && q < heap_top) out[n++] = rd16(q); }
+    }
+  }
+  memcpy(R, save, sizeof save); return n;
+}
 // wing mode (the gauge skill): usable any time, stays on until its button is pressed again
 static int wing_off;
 static void wing_tick_hook(void) { int t = (int16_t)R[5]; if (wing_off) { if (t <= 0) wing_off = 0; } else if (t < 4) R[5] = (uint32_t)(t + 300); }

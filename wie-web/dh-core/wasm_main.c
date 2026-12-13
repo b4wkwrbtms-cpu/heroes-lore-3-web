@@ -102,6 +102,11 @@ EXP(dh_text_list) int32_t *dh_text_list(void) { return txtlist; }
 EXP(dh_text_ptr) const char *dh_text_ptr(int id) { return id >= 0 && id < ntexts ? texts[id].s : 0; }
 EXP(dh_text_len) int dh_text_len(int id) { return id >= 0 && id < ntexts ? texts[id].len : 0; }
 EXP(dh_text_size) int dh_text_size(int id) { return id >= 0 && id < ntexts ? texts[id].size : 0; }
+int hle_cur_map(void); int hle_quest_ids(int32_t *out, int max);
+static int32_t quest_ids[32];
+EXP(dh_cur_map) int dh_cur_map(void) { return started ? hle_cur_map() : -1; }
+EXP(dh_quest_count) int dh_quest_count(void) { return started ? hle_quest_ids(quest_ids, 32) : 0; }
+EXP(dh_quest_list) int32_t *dh_quest_list(void) { return quest_ids; }
 void hle_test_pend(uint32_t id);
 // 시험용: 보스가 떨어뜨린 것과 같은 처리(+2, 최고 옵션)로 장비 하나를 인벤토리에 넣는다
 EXP(dh_test_give) int dh_test_give(uint32_t id) {
