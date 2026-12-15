@@ -584,6 +584,7 @@ static void call_native(u32 fn, int n, const u32 *extra) {
   jni_end_frame();
 }
 
+static void shop_install(void);
 EXPORT(app_start) int app_start(int w, int h) {
   buf_w = (u32)w;
   buf_h = (u32)h;
@@ -613,15 +614,99 @@ EXPORT(app_start) int app_start(int w, int h) {
   // surfaceChanged -> renderer c.a(w, h): NativeInitDeviceInfo(d, e), NativeResize(w, h)
   call_native(n_device, 2, a);
   call_native(n_resize, 2, a);
+  shop_install();
   return cpu_halt ? -1 : 0;
 }
 
 // one frame of the GL thread: an input event (if any) and NativeRender
+// ---------------------------------------------------------------------------------------------
+// The shop without the network. The Korean release bought G-points and paid items through T store and
+// the game server (CScNetwork_2011::InitNetwork with 0x304, the item index at +0x1528); here, as in the
+// 64-bit build's offline mode, the request never goes out and the purchase completes after the frame:
+// indexes 0..6 are G-point packs, 7..10 paid items (the network object's flag at +0x15b4, then
+// CScStartUp::EvChargeSuccess). G-points are also kept at the game's cap (99,999).
+#define GPOINT_CAP 99999
+int aot_hook(u32 addr, void (*fn)(void));
+u32 call_guest_unhooked(u32 addr, int nargs, const u32 *args);
+static u32 a_init_network, a_inc_gpoint, a_save_option, a_charge_success, a_xor_key, a_savemgr, a_app_info,
+    a_sync_skip;
+static u32 buy_net, buy_index = ~0u;
+static void hook_init_network(void) {
+  u32 ret = R[14];
+  if ((R[1] & 0xffff) == 0x304) {
+    buy_net = R[0];
+    buy_index = rd32(R[0] + 0x1528);
+    logf("shop: purchase %u completes offline", buy_index);
+  } else {
+    u32 args[2] = {R[0], R[1]};
+    R[0] = call_guest_unhooked(a_init_network, 2, args);
+  }
+  fT = ret & 1;
+  cpu_pc = ret & ~1u;
+}
+// after a purchase the message box resets a timer and syncs with the server: skipped, as the 64-bit build does
+static void hook_sync_skip(void) {
+  fT = 1;
+  cpu_pc = a_sync_skip + 0x20;
+}
+static u32 game_option(void) {
+  u32 mgr = a_savemgr ? rd32(a_savemgr) : 0;
+  return mgr ? mgr + 0x1fb9 : 0;
+}
+static void shop_after_frame(void) {
+  u32 opt = game_option();
+  if (buy_index != ~0u) {
+    u32 index = buy_index, net = buy_net;
+    buy_index = ~0u;
+    wr32(net + 0x1528, index);
+    if (index <= 6 && opt) {
+      u32 a[2] = {opt, GPOINT_CAP};
+      call_guest(a_inc_gpoint, 2, a);
+      u32 m[1] = {rd32(a_savemgr)};
+      call_guest(a_save_option, 1, m);
+    } else if (index <= 10) {
+      wr8(net + 0x15b4, 1);
+      u32 app = rd32(a_app_info);
+      if (app) { u32 a[2] = {app, 0}; call_guest(a_charge_success, 2, a); }
+    }
+    jni_end_frame();
+  }
+  if (opt && a_xor_key) {
+    u32 v = (rd8(opt) | rd8(opt + 1) << 8 | rd8(opt + 2) << 16 | (u32)rd8(opt + 3) << 24) ^ call_guest(a_xor_key, 0, 0);
+    if ((s32)v < GPOINT_CAP) { u32 a[2] = {opt, GPOINT_CAP}; call_guest(a_inc_gpoint, 2, a); }
+  }
+}
+static void shop_install(void) {
+  a_init_network = find_symbol("_ZN15CScNetwork_201111InitNetworkEt") & ~1u;
+  a_inc_gpoint = find_symbol("_ZN10GameOption9IncGPointEi");
+  a_save_option = find_symbol("_ZN10CScSaveMgr10SaveOptionEv");
+  a_charge_success = find_symbol("_ZN10CScStartUp15EvChargeSuccessEi");
+  a_xor_key = find_symbol("_Z16GsGetXorKeyValuev");
+  a_savemgr = find_symbol("_ZN12CGsSingletonI10CScSaveMgrE13ms_pSingletonE");
+  a_app_info = LOAD_BASE + 0x188320; // s_tGxAppInfo (a local symbol): its first word is the app, CScStartUp
+  // the code read from the game: InitNetwork's first word, IncGPoint's first word, the store index offset
+  // in InitNetwork's caller is checked through the hook itself; the sync code's first halfwords
+  if (!a_init_network || !a_inc_gpoint || !a_save_option || !a_charge_success || !a_savemgr || !a_app_info ||
+      rd32(a_inc_gpoint & ~1u) != 0x7845b570 || a_charge_success != LOAD_BASE + 0x14e2fd) {
+    logf("shop: code differs, left alone");
+    a_savemgr = 0;
+    return;
+  }
+  aot_hook(a_init_network, hook_init_network);
+  u32 msgbox = find_symbol("_ZN11CScPopUpMgr14MessageBoxDrawEv") & ~1u;
+  if (msgbox && rd32(msgbox + 0x9cd2) == 0x46424640 && rd32(msgbox + 0x9cf0) == 0x923aab3a) {
+    a_sync_skip = msgbox + 0x9cd2;
+    aot_hook(a_sync_skip, hook_sync_skip);
+  }
+}
+
 EXPORT(app_frame) int app_frame(void) {
   if (cpu_halt) return -1;
   java_timers_run();
   if (cpu_halt) return -1;
   call_native(n_render, 0, 0);
+  if (cpu_halt) return -1;
+  shop_after_frame();
   return cpu_halt ? -1 : 0;
 }
 

@@ -1,7 +1,7 @@
 // 2011 슈퍼사커 player: runs the game's 32-bit ARM engine (the Thumb library the Android release keeps inside
 // its arm64 library) in sscore.wasm and shows it on an iPhone in landscape. The game draws its own touch
 // buttons (CLR/OK and the play pad); the page hands it the fingers with their pointer ids.
-const VERSION = "2";
+const VERSION = "3";
 const $ = id => document.getElementById(id);
 
 // ---------------------------------------------------------------------------------------------
