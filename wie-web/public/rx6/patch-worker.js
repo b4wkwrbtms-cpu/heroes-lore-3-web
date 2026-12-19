@@ -4,7 +4,7 @@
 //
 //   store  : keep a .bin as it is
 //   un7z   : unpack the first stream of a (split) .7z archive
-//   patch  : apply a BPS patch to the stored image, in place
+//   patch  : apply a BPS patch to the stored image, in place (OPFS copy only)
 //   remove : delete the stored image
 "use strict";
 
@@ -69,29 +69,129 @@ function readAll(access, buf, at) {
   }
 }
 
+let lastStage = "", lastPct = 0;
 function progress(done, total, stage) {
+  lastStage = stage; lastPct = Math.floor((done / total) * 100);
   postMessage({ type: "progress", done, total, stage });
 }
 
-// ---------------------------------------------------------------- store a .bin as it is
-async function storePlain(source) {
-  const access = await openAccess(true);
-  let crc = 0xffffffff;
+// Two places the image can be kept. The fast one is a file in OPFS. Where the browser
+// refuses that, the image is kept as 8MB pieces in IndexedDB instead.
+const DB_NAME = "rx6-store", DB_STORE = "chunks";
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function dbRun(db, mode, fn) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, mode);
+    fn(tx.objectStore(DB_STORE));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+async function clearDb() {
   try {
-    access.truncate(source.size);
-    for (let pos = 0; pos < source.size; pos += STEP) {
-      const buf = new Uint8Array(await source.slice(pos, Math.min(source.size, pos + STEP)).arrayBuffer());
-      crc = crcUpdate(crc, buf);
-      writeAll(access, buf, pos);
-      progress(pos + buf.length, source.size, "save");
-    }
-    access.flush();
-  } catch (e) {
-    access.close();
-    await removeOutput();
-    throw e;
+    const db = await openDb();
+    await dbRun(db, "readwrite", (st) => st.clear());
+    db.close();
+  } catch (e) {}
+}
+
+class OpfsSink {
+  static async open() {
+    await removeOutput(); // also drops anything a stopped earlier attempt left behind
+    const s = new OpfsSink();
+    s.access = await openAccess(true);
+    s.pos = 0;
+    return s;
   }
-  access.close();
+  async append(buf) { writeAll(this.access, buf, this.pos); this.pos += buf.length; }
+  async finish() { this.access.truncate(this.pos); this.access.flush(); this.access.close(); this.access = null; }
+  async abort() { try { if (this.access) this.access.close(); } catch (e) {} await removeOutput(); }
+}
+
+class IdbSink {
+  static async open() {
+    const s = new IdbSink();
+    s.db = await openDb();
+    await dbRun(s.db, "readwrite", (st) => st.clear());
+    s.buf = new Uint8Array(STEP); s.len = 0; s.count = 0;
+    return s;
+  }
+  async put(bytes) {
+    const blob = new Blob([bytes]);
+    const key = this.count++;
+    await dbRun(this.db, "readwrite", (st) => st.put(blob, key));
+  }
+  async append(src) {
+    let from = 0;
+    while (from < src.length) {
+      const n = Math.min(src.length - from, STEP - this.len);
+      this.buf.set(src.subarray(from, from + n), this.len);
+      this.len += n; from += n;
+      if (this.len === STEP) { await this.put(this.buf.slice(0)); this.len = 0; }
+    }
+  }
+  async finish() {
+    if (this.len > 0) { await this.put(this.buf.slice(0, this.len)); this.len = 0; }
+    this.db.close();
+  }
+  async abort() { try { this.db.close(); } catch (e) {} await clearDb(); }
+}
+
+function describe(e) {
+  return e ? ((e.name ? e.name + ": " : "") + (e.message || String(e))) : "";
+}
+
+// Runs a job that writes the image through a sink; tries OPFS, then IndexedDB.
+async function withSink(job, opts) {
+  let first = null;
+  if (!opts.forceIdb) {
+    let sink = null;
+    try {
+      sink = await OpfsSink.open();
+      const r = await job(sink);
+      await sink.finish();
+      await clearDb();
+      return Object.assign(r, { store: "opfs" });
+    } catch (e) {
+      if (sink) await sink.abort();
+      if (e.code) throw e;
+      first = { text: describe(e), stage: lastStage, pct: lastPct };
+    }
+  }
+  let sink = null;
+  try {
+    sink = await IdbSink.open();
+    const r = await job(sink);
+    await sink.finish();
+    await removeOutput();
+    return Object.assign(r, { store: "idb" });
+  } catch (e) {
+    if (sink) await sink.abort();
+    if (e.code) throw e;
+    const second = { text: describe(e), stage: lastStage, pct: lastPct };
+    throw fail("storage", "기기에 저장하지 못했어요.", { detail: [first, second].filter(Boolean).map((x) => x.stage + " " + x.pct + "% · " + x.text).join("\n") });
+  }
+}
+
+// ---------------------------------------------------------------- store a .bin as it is
+async function storePlain(source, sink) {
+  let crc = 0xffffffff;
+  progress(0, source.size, "save");
+  for (let pos = 0; pos < source.size; pos += STEP) {
+    const buf = new Uint8Array(await source.slice(pos, Math.min(source.size, pos + STEP)).arrayBuffer());
+    crc = crcUpdate(crc, buf);
+    await sink.append(buf);
+    progress(pos + buf.length, source.size, "save");
+  }
   return { size: source.size, crc: hex8((crc ^ 0xffffffff) >>> 0) };
 }
 
@@ -392,7 +492,7 @@ class Lzma {
   }
 }
 
-async function un7z(parts) {
+async function un7z(parts, sink) {
   const all = new Blob(parts);
   const head = new Uint8Array(await all.slice(0, 32).arrayBuffer());
   const sig = [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
@@ -403,15 +503,15 @@ async function un7z(parts) {
   const want = 32 + dv.getUint32(12, true) + dv.getUint32(16, true) * 4294967296 + dv.getUint32(20, true);
   if (all.size < want) throw fail("7z-missing", "압축 파일 조각이 모자라요.", { got: all.size, want });
 
+  progress(0, want, "unpack");
   const inp = new Input(all, 32);
   const lz = new Lzma();
-  const access = await openAccess(true);
   const SYNC = [0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0];
   const pending = new Uint8Array(4 * 1024 * 1024);
   let pendLen = 0, flushed = 0, started = false, outPos = 0, crc = 0xffffffff;
   let needProps = true, needDictReset = true;
 
-  const emit = () => {
+  const emit = async () => {
     let from = 0;
     if (!started) {
       // A tiny text file may sit in front of the image in the same stream: start at
@@ -425,23 +525,23 @@ async function un7z(parts) {
     }
     const part = pending.subarray(from, pendLen);
     crc = crcUpdate(crc, part);
-    writeAll(access, part, outPos);
+    await sink.append(part);
     outPos += part.length;
     pendLen = 0;
   };
   // Moves newly decoded bytes out of the window; writes whenever 4MB has gathered.
-  const drain = () => {
+  const drain = async () => {
     let n = lz.produced - flushed;
     let r = lz.wpos - n; if (r < 0) r += WINDOW;
     while (n > 0) {
       const take = Math.min(n, WINDOW - r, pending.length - pendLen);
       pending.set(lz.win.subarray(r, r + take), pendLen);
       pendLen += take; r += take; if (r === WINDOW) r = 0; n -= take; flushed += take;
-      if (pendLen === pending.length) emit();
+      if (pendLen === pending.length) await emit();
     }
   };
 
-  try {
+  {
     for (;;) {
       await inp.need(1);
       const control = inp.buf[inp.pos++];
@@ -473,21 +573,14 @@ async function un7z(parts) {
       } else {
         throw fail("7z-bad", "지원하지 않는 압축 방식이에요. (LZMA2만 지원해요)");
       }
-      drain();
+      await drain();
       progress(Math.min(inp.at, want), want, "unpack");
     }
-    if (pendLen > 0 || !started) emit();
+    if (pendLen > 0 || !started) await emit();
     if (outPos % 2352 !== 0) {
       throw fail("7z-not-disc", "압축 파일 구성이 지원하는 형태가 아니에요. 압축을 풀어서 .bin 파일만 넣어 주세요.");
     }
-    access.truncate(outPos);
-    access.flush();
-  } catch (e) {
-    access.close();
-    await removeOutput();
-    throw e;
   }
-  access.close();
   return { size: outPos, crc: hex8((crc ^ 0xffffffff) >>> 0) };
 }
 
@@ -495,13 +588,17 @@ onmessage = async (ev) => {
   const m = ev.data;
   try {
     let result;
-    if (m.type === "store") result = await storePlain(m.source);
-    else if (m.type === "un7z") result = await un7z(m.parts);
-    else if (m.type === "patch") result = await applyPatch(m.patch, m.opts || {});
-    else if (m.type === "remove") { await removeOutput(); result = {}; }
+    const opts = m.opts || {};
+    if (m.type === "store") result = await withSink((sink) => storePlain(m.source, sink), opts);
+    else if (m.type === "un7z") result = await withSink((sink) => un7z(m.parts, sink), opts);
+    else if (m.type === "patch") result = await applyPatch(m.patch, opts);
+    else if (m.type === "remove") { await removeOutput(); await clearDb(); result = {}; }
     else throw fail("unknown", "알 수 없는 요청이에요.");
     postMessage({ type: "done", result });
   } catch (e) {
-    postMessage({ type: "error", code: e.code || "error", message: e.message || String(e), got: e.got, want: e.want });
+    postMessage({
+      type: "error", code: e.code || "error", message: e.message || String(e), got: e.got, want: e.want,
+      detail: e.detail || (e.code ? "" : lastStage + " " + lastPct + "% · " + describe(e)),
+    });
   }
 };

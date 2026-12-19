@@ -104,7 +104,7 @@
       // Storage keys are namespaced so the other games on this site are untouched.
       const META_KEY = "rx6.meta";
       const OUT_NAME = "rx6.bin";
-      const ASSET_VER = "3";
+      const ASSET_VER = "4";
       const PATCH_SOURCE_CRC = "788EA954";
       const PATCH_SOURCE_SIZE = 589914528;
       // Disc images this page can name (checksum of the whole .bin).
@@ -138,12 +138,46 @@
         for (const id of ["btnStart", "btnPatch", "btnDelete", "btnGame"]) $(id).disabled = b;
       }
 
+      // The image is either one file in OPFS or, where the browser refused that, 8MB pieces
+      // in IndexedDB (see patch-worker.js). Either way the result is a File read lazily.
+      function idbPieces() {
+        return new Promise((resolve) => {
+          let req;
+          try { req = indexedDB.open("rx6-store", 1); } catch (e) { resolve(null); return; }
+          req.onupgradeneeded = () => req.result.createObjectStore("chunks");
+          req.onerror = () => resolve(null);
+          req.onsuccess = () => {
+            const db = req.result;
+            try {
+              const all = db.transaction("chunks", "readonly").objectStore("chunks").getAll();
+              all.onsuccess = () => { db.close(); resolve(all.result); };
+              all.onerror = () => { db.close(); resolve(null); };
+            } catch (e) { db.close(); resolve(null); }
+          };
+        });
+      }
       async function storedFile() {
+        const m = meta();
+        if (m && m.store === "idb") {
+          const pieces = await idbPieces();
+          return pieces && pieces.length ? new File(pieces, OUT_NAME) : null;
+        }
         try {
           const root = await navigator.storage.getDirectory();
           const h = await root.getFileHandle(OUT_NAME);
           return await h.getFile();
         } catch (e) { return null; }
+      }
+      async function spaceLine() {
+        try {
+          const e = await navigator.storage.estimate();
+          const mb = (n) => commas(Math.round(n / 1048576)) + "MB";
+          return "이 사이트가 쓸 수 있는 공간: " + mb(e.quota - e.usage) + " (사용 중 " + mb(e.usage) + ")";
+        } catch (e) { return ""; }
+      }
+      async function storageHelp(e) {
+        return "기기에 저장하지 못했어요.\n\n· 아이폰 저장 공간을 1GB 이상 비워 주세요.\n· 사파리의 개인정보 보호 브라우징 탭이면 일반 탭에서 열어 주세요.\n· 그래도 안 되면 이 화면을 캡처해서 보내 주세요.\n\n"
+          + (e.detail ? "[" + e.detail + "]\n" : "") + await spaceLine();
       }
 
       async function refresh() {
@@ -155,7 +189,7 @@
         if (ok) {
           const name = KNOWN[m.crc] || ("검사값 " + m.crc);
           $("status").textContent = "저장된 게임: " + name + " · " + commas(m.size) + "바이트";
-          $("btnPatch").hidden = !!m.patched || m.crc === "DF05E9BD";
+          $("btnPatch").hidden = !!m.patched || m.crc === "DF05E9BD" || m.store === "idb";
         } else {
           $("status").textContent = "가지고 있는 게임 파일을 한 번만 넣으면, 이 기기에 저장해 두고 바로 플레이해요.";
         }
@@ -208,9 +242,9 @@
         let job;
         try {
           if (files.some((f) => partNo(f) !== null)) {
-            job = { type: "un7z", parts: checkParts(files) };
+            job = { type: "un7z", parts: checkParts(files), opts: window.__rx6TestOpts || {} };
           } else if (files.length === 1 && /\.7z$/i.test(files[0].name)) {
-            job = { type: "un7z", parts: files };
+            job = { type: "un7z", parts: files, opts: window.__rx6TestOpts || {} };
           } else {
             const bin = files.find((f) => /\.bin$/i.test(f.name)) || (files.length === 1 ? files[0] : null);
             if (!bin) throw new Error(".bin 파일 하나, 또는 나눠진 압축 파일(.7z.001부터)을 골라 주세요.");
@@ -219,7 +253,7 @@
             if (!raw || bin.size % 2352 !== 0) {
               throw new Error("고른 파일은 플레이스테이션 디스크 이미지(.bin)가 아니에요. .cue가 아니라 큰 .bin 파일을 골라 주세요.");
             }
-            job = { type: "store", source: bin };
+            job = { type: "store", source: bin, opts: window.__rx6TestOpts || {} };
           }
         } catch (e) { showMsg(e.message || String(e)); return; }
 
@@ -227,10 +261,11 @@
         try {
           if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
           const r = await runWorker(job);
-          setMeta({ size: r.size, crc: r.crc, patched: r.crc === "DF05E9BD" });
+          setMeta({ size: r.size, crc: r.crc, patched: r.crc === "DF05E9BD", store: r.store });
         } catch (e) {
-          let text = spaceHint(e) || e.message || "작업 중 문제가 생겼어요.";
-          if (e.code === "7z-missing") text = "압축 파일 조각이 모자라요. 전체 " + commas(e.want) + "바이트 가운데 " + commas(e.got) + "바이트만 골랐어요. 마지막 조각까지 전부 한꺼번에 골라 주세요.";
+          let text = e.message || "작업 중 문제가 생겼어요.";
+          if (e.code === "storage" || e.code === "error") text = await storageHelp(e);
+          else if (e.code === "7z-missing") text = "압축 파일 조각이 모자라요. 전체 " + commas(e.want) + "바이트 가운데 " + commas(e.got) + "바이트만 골랐어요. 마지막 조각까지 전부 한꺼번에 골라 주세요.";
           showMsg(text);
         }
         setBusy(false); showProgress(null);
@@ -293,7 +328,7 @@
           const bps = files.find((f) => /\.bps$/i.test(f.name));
           const buf = bps ? await bps.arrayBuffer() : await bpsFromZipParts(files);
           const r = await runWorker({ type: "patch", patch: buf, opts: window.__rx6TestOpts || {} }, [buf]);
-          setMeta({ size: r.size, crc: r.crc, patched: true });
+          setMeta({ size: r.size, crc: r.crc, patched: true, store: "opfs" });
           showMsg("복원 패치를 입혔어요.", true);
         } catch (e) {
           let text = spaceHint(e) || e.message || "작업 중 문제가 생겼어요.";
