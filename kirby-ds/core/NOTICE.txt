@@ -1,0 +1,13 @@
+DS emulator core (desmume.js / desmume.wasm)
+
+These files are a WebAssembly build of DeSmuME, a Nintendo DS emulator
+licensed under the GNU General Public License, version 2 or later.
+
+- DeSmuME: https://desmume.org/  (source: https://github.com/TASEmulators/desmume)
+- DeSmuME-wasm port by 44670: https://github.com/44670/desmume-wasm
+- Prebuilt files taken from desmond (embeddable DeSmuME-wasm):
+  https://github.com/js-emulators/desmond  (dist/desmond.js emscripten loader, dist/desmond.wasm)
+
+The complete corresponding source code is available at the repositories above.
+No game data is included in this repository; the player loads a game file
+that the user supplies from their own device.

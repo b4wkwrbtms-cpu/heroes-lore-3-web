@@ -1,0 +1,23 @@
+PlayStation emulator files (ejs/)
+
+- EmulatorJS 4.2.3 (GPL-3.0): https://github.com/EmulatorJS/EmulatorJS
+  ejs/emulator.min.js is the unminified sources from data/src joined in loader order,
+  with these changes: in downloadRom() a large game passed as a File is written into
+  the emulator's file system in 8MB pieces instead of being loaded whole, and a raw
+  2352-byte-sector image whose size also divides by 2048 gets one empty sector appended
+  so the core does not misread it as a 2048-byte ISO; checkForUpdates() does nothing.
+  ejs/LICENSE is the EmulatorJS license. ejs/localization/ko-KO.json has a missing
+  comma fixed.
+- PCSX-ReARMed libretro core (GPL-2.0), prebuilt by EmulatorJS
+  (npm package @emulatorjs/core-pcsx_rearmed 4.2.3):
+  https://github.com/libretro/pcsx_rearmed
+  ejs/cores/pcsx_rearmed-wasm.data, ejs/cores/pcsx_rearmed-legacy-wasm.data
+
+The complete corresponding source code is available at the repositories above.
+No game data and no patch data is included in this repository; the player loads a
+disc image (a .bin, or the pieces of a split .7z, unpacked on the device by the LZMA2
+decoder in patch-worker.js, written from the public format description) and optionally
+a BPS patch that the user supplies from their own device, and keeps the result in the
+browser's private storage.
+
+This project is based on wie (https://github.com/dlunch/wie), created by Inseok Lee.
