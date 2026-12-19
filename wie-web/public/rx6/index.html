@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="록맨 X6" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>록맨 X6 복원판</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="icon" href="icon-192.png" />
+    <style>
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        margin: 0; height: 100%; background: #000; color: #e9edf5; overflow: hidden;
+        font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      #game { position: fixed; inset: 0; background: #000; }
+      .overlay {
+        position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-start; justify-content: center;
+        padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px)
+          calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+        background: radial-gradient(120% 80% at 50% 0%, #10244a 0%, #05080f 60%, #000 100%);
+        overflow-y: auto; -webkit-overflow-scrolling: touch;
+      }
+      .overlay[hidden] { display: none; }
+      .card { width: min(460px, 100%); margin: auto 0; }
+      h1 { font-size: 26px; line-height: 1.25; margin: 0 0 4px; letter-spacing: -0.02em; }
+      h2 { font-size: 15px; margin: 22px 0 8px; color: #9db4dc; font-weight: 600; }
+      p { font-size: 15px; line-height: 1.6; margin: 8px 0; }
+      .muted { color: #93a0b8; font-size: 13.5px; }
+      .ui {
+        display: block; width: 100%; min-height: 52px; margin: 10px 0; padding: 12px 16px; border-radius: 14px;
+        border: 1px solid #2b3a58; background: #121b2e; color: #e9edf5; font: inherit; font-size: 16px; text-align: center;
+      }
+      .ui:active { background: #1b2946; }
+      .ui.main { background: #2a6df4; border-color: #2a6df4; font-weight: 700; font-size: 18px; }
+      .ui.main:active { background: #1f57c9; }
+      .ui:disabled { opacity: 0.45; }
+      .ui.danger { color: #ff9b9b; }
+      .pick { text-align: left; }
+      .pick b { display: block; font-size: 16px; }
+      .pick span { display: block; margin-top: 3px; font-size: 13.5px; color: #93a0b8; word-break: break-all; }
+      .pick.ok { border-color: #3fbf7f; }
+      .pick.ok span { color: #8fe0b4; }
+      .bar { height: 8px; border-radius: 4px; background: #1b2946; overflow: hidden; margin-top: 14px; }
+      .bar div { height: 100%; width: 0; background: #2a6df4; }
+      .msg { border-radius: 12px; padding: 12px 14px; background: #2a1620; border: 1px solid #6b2b3a; color: #ffc9c9; font-size: 14.5px; line-height: 1.55; }
+      .msg[hidden], [hidden] { display: none !important; }
+      a { color: #8ab4ff; }
+      input[type="file"] { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <div id="home" class="overlay">
+      <div class="card">
+        <h1>록맨 X6 복원판</h1>
+        <p id="status" class="muted">게임 파일을 확인하는 중…</p>
+
+        <div id="ready" hidden>
+          <button id="btnStart" class="ui main">▶ 게임 시작</button>
+          <p class="muted">가로로 돌려서 하면 화면이 더 커요. 소리가 안 나면 화면을 한 번 눌러 주세요.</p>
+          <button id="btnDelete" class="ui danger">게임 파일을 기기에서 지우기</button>
+        </div>
+
+        <div id="setup" hidden>
+          <h2>1. 원본 게임 파일</h2>
+          <button id="pickBin" class="ui pick"><b>원본 .bin 파일 고르기</b><span id="binInfo">589,914,528바이트짜리 디스크 이미지</span></button>
+          <h2>2. 패치 파일</h2>
+          <button id="pickPatch" class="ui pick"><b>패치 파일 고르기</b><span id="patchInfo">X6K_v110.bps, 또는 나눠진 압축 파일 3개(.z01 · .z02 · .zip)를 한꺼번에</span></button>
+          <button id="btnApply" class="ui main" disabled>패치 입히고 저장</button>
+          <p class="muted">패치는 이 기기 안에서만 입혀요. 파일은 인터넷에 올라가지 않아요. 저장하려면 빈 공간이 600MB쯤 필요해요.</p>
+        </div>
+
+        <div id="prog" hidden>
+          <div class="bar"><div id="progBar"></div></div>
+          <p id="progText" class="muted"></p>
+        </div>
+        <p id="err" class="msg" hidden></p>
+
+        <p id="iosHint" class="muted" hidden>
+          사파리의 공유 버튼에서 "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 열려요. 홈 화면에 추가했다면 게임 파일은 그 아이콘으로 연 화면에서 넣어 주세요.
+        </p>
+
+        <h2>정보</h2>
+        <p class="muted">
+          게임 파일과 패치는 이 저장소에 들어 있지 않아요. 직접 가진 파일을 기기에서 불러와요.<br />
+          에뮬레이터: <a href="https://emulatorjs.org" target="_blank" rel="noopener">EmulatorJS</a> (GPL-3.0),
+          PCSX-ReARMed (GPL-2.0). 자세한 내용은 <a href="NOTICE.txt" target="_blank">NOTICE</a>.<br />
+          This project is based on <a href="https://github.com/dlunch/wie">wie</a>, created by Inseok Lee.
+        </p>
+      </div>
+    </div>
+
+    <input id="fileBin" type="file" />
+    <input id="filePatch" type="file" multiple />
+
+    <script>
+    (function () {
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      // Storage keys are namespaced so the other games on this site are untouched.
+      const META_KEY = "rx6.meta";
+      const OUT_NAME = "rx6.bin";
+      const WANT_SIZE = 589914528;
+      const SOURCE_CRC = "788EA954";
+      const TARGET_CRC = "DF05E9BD";
+
+      let binFile = null;
+      let patchBuf = null;
+      let busy = false;
+
+      function meta() {
+        try { return JSON.parse(localStorage.getItem(META_KEY) || "null"); } catch (e) { return null; }
+      }
+      function setMeta(m) {
+        try { if (m) localStorage.setItem(META_KEY, JSON.stringify(m)); else localStorage.removeItem(META_KEY); } catch (e) {}
+      }
+      function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+      function showError(text) { $("err").textContent = text; $("err").hidden = !text; }
+      function showProgress(p, text) {
+        $("prog").hidden = p === null;
+        if (p !== null) { $("progBar").style.width = Math.round(p * 100) + "%"; $("progText").textContent = text || ""; }
+      }
+
+      async function storedFile() {
+        try {
+          const root = await navigator.storage.getDirectory();
+          const h = await root.getFileHandle(OUT_NAME);
+          return await h.getFile();
+        } catch (e) { return null; }
+      }
+
+      async function refresh() {
+        const m = meta();
+        const f = m ? await storedFile() : null;
+        const ok = !!(m && f && f.size === m.size);
+        $("ready").hidden = !ok;
+        $("setup").hidden = ok;
+        if (ok) {
+          $("status").textContent = m.patched
+            ? "복원 패치가 적용된 게임이 이 기기에 저장돼 있어요."
+            : (m.crc === SOURCE_CRC
+              ? "원본 게임이 패치 없이 저장돼 있어요. 복원 패치를 입히려면 지우고 다시 넣어 주세요."
+              : "게임 파일이 패치 없이 저장돼 있어요.");
+        } else {
+          $("status").textContent = "원본 게임 파일과 패치 파일을 한 번만 넣으면, 이 기기에 저장해 두고 바로 플레이해요.";
+        }
+        const standalone = window.navigator.standalone === true || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
+        $("iosHint").hidden = standalone || !/iPhone|iPad|iPod/.test(navigator.userAgent);
+      }
+
+      function syncSetup() {
+        $("pickBin").classList.toggle("ok", !!binFile);
+        $("pickPatch").classList.toggle("ok", !!patchBuf);
+        $("btnApply").disabled = busy || !binFile;
+        $("btnApply").textContent = patchBuf ? "패치 입히고 저장" : "패치 없이 그대로 저장";
+      }
+
+      // ---------- patch file: a .bps, or the split zip it was distributed in ----------
+      function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+      function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+
+      async function bpsFromZipParts(files) {
+        // Order: name.z01, name.z02, ..., name.zip (the .zip is always the last piece).
+        const rank = (f) => { const m = /\.z(\d+)$/i.exec(f.name); return m ? parseInt(m[1], 10) : 1e9; };
+        const parts = files.slice().sort((a, b) => rank(a) - rank(b));
+        const sizes = parts.map((f) => f.size);
+        const all = new Blob(parts);
+        const tailLen = Math.min(all.size, 65557);
+        const tail = new Uint8Array(await all.slice(all.size - tailLen).arrayBuffer());
+        let eocd = -1;
+        for (let i = tail.length - 22; i >= 0; i--) if (u32(tail, i) === 0x06054b50) { eocd = i; break; }
+        if (eocd < 0) throw new Error("압축 파일 구조를 읽을 수 없어요. .zip 파일이 빠지지 않았는지 확인해 주세요.");
+        const lastDisk = u16(tail, eocd + 4);
+        if (lastDisk + 1 !== parts.length) {
+          throw new Error("나눠진 압축 파일은 모두 " + (lastDisk + 1) + "개인데 " + parts.length + "개만 골랐어요. 전부 한꺼번에 골라 주세요.");
+        }
+        const cdSize = u32(tail, eocd + 12);
+        const cdStart = all.size - tailLen + eocd - cdSize;
+        const cd = new Uint8Array(await all.slice(cdStart, cdStart + cdSize).arrayBuffer());
+        let entry = null;
+        for (let p = 0; p + 46 <= cd.length && u32(cd, p) === 0x02014b50;) {
+          const nameLen = u16(cd, p + 28), extraLen = u16(cd, p + 30), commentLen = u16(cd, p + 32);
+          const name = new TextDecoder("latin1").decode(cd.subarray(p + 46, p + 46 + nameLen));
+          if (/\.bps$/i.test(name)) {
+            entry = { method: u16(cd, p + 10), compSize: u32(cd, p + 20), size: u32(cd, p + 24), disk: u16(cd, p + 34), off: u32(cd, p + 42) };
+          }
+          p += 46 + nameLen + extraLen + commentLen;
+        }
+        if (!entry) throw new Error("압축 파일 안에 .bps 패치 파일이 없어요.");
+        let base = 0;
+        for (let i = 0; i < entry.disk; i++) base += sizes[i];
+        const lh = new Uint8Array(await all.slice(base + entry.off, base + entry.off + 30).arrayBuffer());
+        if (u32(lh, 0) !== 0x04034b50) throw new Error("압축 파일 조각이 빠졌거나 순서가 맞지 않아요.");
+        const dataStart = base + entry.off + 30 + u16(lh, 26) + u16(lh, 28);
+        const raw = all.slice(dataStart, dataStart + entry.compSize);
+        if (entry.method === 0) return await raw.arrayBuffer();
+        if (entry.method !== 8 || typeof DecompressionStream === "undefined") {
+          throw new Error("이 기기에서는 압축을 바로 풀 수 없어요. .bps 파일을 직접 골라 주세요.");
+        }
+        const buf = await new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+        if (buf.byteLength !== entry.size) throw new Error("압축을 푸는 중 크기가 맞지 않아요. 파일이 손상됐을 수 있어요.");
+        return buf;
+      }
+
+      async function choosePatch(files) {
+        showError("");
+        if (!files.length) return;
+        try {
+          $("patchInfo").textContent = "패치 파일을 읽는 중…";
+          const bps = files.find((f) => /\.bps$/i.test(f.name));
+          const buf = bps ? await bps.arrayBuffer() : await bpsFromZipParts(files);
+          const head = new Uint8Array(buf, 0, 4);
+          if (!(head[0] === 0x42 && head[1] === 0x50 && head[2] === 0x53 && head[3] === 0x31)) throw new Error("패치 파일(.bps)이 아니에요.");
+          patchBuf = buf;
+          $("patchInfo").textContent = "패치 준비됨 (" + commas(buf.byteLength) + "바이트)";
+        } catch (e) {
+          patchBuf = null;
+          $("patchInfo").textContent = "X6K_v110.bps, 또는 나눠진 압축 파일 3개(.z01 · .z02 · .zip)를 한꺼번에";
+          showError(e.message || String(e));
+        }
+        syncSetup();
+      }
+
+      function chooseBin(f) {
+        showError("");
+        if (!f) return;
+        binFile = f;
+        $("binInfo").textContent = f.name + " (" + commas(f.size) + "바이트)";
+        if (f.size !== WANT_SIZE) {
+          showError("고른 파일은 " + commas(f.size) + "바이트예요. 패치는 " + commas(WANT_SIZE) + "바이트짜리 .bin 파일에만 입힐 수 있어요. .cue가 아니라 .bin 파일인지, 다른 판은 아닌지 확인해 주세요.");
+        }
+        syncSetup();
+      }
+
+      // ---------- patch + save (worker) ----------
+      function runWorker(msg, transfer) {
+        return new Promise((resolve, reject) => {
+          const w = new Worker("patch-worker.js");
+          w.onmessage = (ev) => {
+            const m = ev.data;
+            if (m.type === "progress") showProgress(m.done / m.total, Math.round((m.done / m.total) * 100) + "% · 화면을 켜 둔 채로 기다려 주세요");
+            else if (m.type === "done") { w.terminate(); resolve(m.result); }
+            else if (m.type === "error") { w.terminate(); reject(m); }
+          };
+          w.onerror = (e) => { w.terminate(); reject({ message: e.message || "작업 중 문제가 생겼어요." }); };
+          w.postMessage(msg, transfer || []);
+        });
+      }
+
+      function describe(e) {
+        if (e.code === "wrong-source") {
+          return "원본 파일이 패치가 요구하는 판과 달라요. 이 파일의 검사값은 " + e.got + "인데, 패치는 " + e.want + "인 파일에만 맞아요. 저장하지 않았어요.";
+        }
+        if (e.code === "wrong-size") {
+          return "원본 파일 크기가 달라요. 고른 파일은 " + commas(e.got) + "바이트, 패치가 요구하는 크기는 " + commas(e.want) + "바이트예요.";
+        }
+        if (/quota|space/i.test(e.message || "")) return "기기에 빈 공간이 모자라요. 600MB쯤 비운 뒤 다시 해 주세요.";
+        return e.message || "작업 중 문제가 생겼어요.";
+      }
+
+      async function apply() {
+        if (busy || !binFile) return;
+        if (patchBuf && binFile.size !== WANT_SIZE) { chooseBin(binFile); return; }
+        busy = true; syncSetup(); showError(""); showProgress(0, "시작하는 중…");
+        setMeta(null);
+        try {
+          if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
+          let r;
+          if (patchBuf) {
+            const buf = patchBuf; patchBuf = null;
+            r = await runWorker({ type: "patch", source: binFile, patch: buf, opts: window.__rx6TestOpts || {} }, [buf]);
+          } else {
+            r = await runWorker({ type: "store", source: binFile });
+            if (r.crc === TARGET_CRC) r.patched = true;
+          }
+          setMeta({ size: r.size, crc: r.crc, patched: r.patched });
+          binFile = null;
+          $("binInfo").textContent = "589,914,528바이트짜리 디스크 이미지";
+        } catch (e) {
+          showError(describe(e));
+          $("patchInfo").textContent = "X6K_v110.bps, 또는 나눠진 압축 파일 3개(.z01 · .z02 · .zip)를 한꺼번에";
+        }
+        busy = false; showProgress(null); syncSetup();
+        await refresh();
+      }
+
+      async function removeGame() {
+        if (!confirm("저장된 게임 파일을 이 기기에서 지울까요? 게임 안의 세이브는 남아요.")) return;
+        setMeta(null);
+        try { await runWorker({ type: "remove" }); } catch (e) {}
+        await refresh();
+      }
+
+      // ---------- play ----------
+      async function start() {
+        const f = await storedFile();
+        if (!f) { setMeta(null); await refresh(); return; }
+        $("home").hidden = true;
+        window.EJS_player = "#game";
+        window.EJS_core = "psx";
+        window.EJS_pathtodata = "ejs/";
+        window.EJS_gameUrl = f;               // a File named rx6.bin, read piece by piece
+        window.EJS_gameName = "Rockman X6";   // keeps save names stable
+        window.EJS_language = "ko-KO";
+        window.EJS_color = "#2a6df4";
+        window.EJS_backgroundColor = "#000000";
+        window.EJS_startOnLoaded = true;
+        window.EJS_threads = false;
+        window.EJS_Buttons = { netplay: false, cacheManager: false, contextMenu: false };
+        // PlayStation pad: direction stick on the left, △○×□ on the right, L/R above them.
+        window.EJS_VirtualGamepadSettings = [
+          { type: "button", text: "△", id: "triangle", location: "right", left: 40, bold: true, input_value: 9 },
+          { type: "button", text: "□", id: "square", location: "right", top: 40, bold: true, input_value: 1 },
+          { type: "button", text: "○", id: "circle", location: "right", left: 81, top: 40, bold: true, input_value: 8 },
+          { type: "button", text: "×", id: "cross", location: "right", left: 40, top: 80, bold: true, input_value: 0 },
+          { type: "zone", id: "dpad", location: "left", left: "50%", top: "50%", joystickInput: false, inputValues: [4, 5, 6, 7] },
+          { type: "button", text: "START", id: "start", location: "center", left: 60, fontSize: 15, block: true, input_value: 3 },
+          { type: "button", text: "SELECT", id: "select", location: "center", left: -25, fontSize: 15, block: true, input_value: 2 },
+          { type: "button", text: "L1", id: "l1", location: "left", left: 3, top: -100, bold: true, block: true, input_value: 10 },
+          { type: "button", text: "L2", id: "l2", location: "left", left: 73, top: -100, bold: true, block: true, input_value: 12 },
+          { type: "button", text: "R1", id: "r1", location: "right", right: 3, top: -100, bold: true, block: true, input_value: 11 },
+          { type: "button", text: "R2", id: "r2", location: "right", right: 73, top: -100, bold: true, block: true, input_value: 13 },
+        ];
+        const s = document.createElement("script");
+        s.src = "ejs/loader.js";
+        s.onerror = () => { $("home").hidden = false; showError("에뮬레이터를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요."); };
+        document.body.appendChild(s);
+      }
+
+      $("pickBin").onclick = () => { if (!busy) $("fileBin").click(); };
+      $("pickPatch").onclick = () => { if (!busy) $("filePatch").click(); };
+      $("fileBin").onchange = (e) => { chooseBin(e.target.files[0]); e.target.value = ""; };
+      $("filePatch").onchange = (e) => { choosePatch(Array.from(e.target.files)); e.target.value = ""; };
+      $("btnApply").onclick = apply;
+      $("btnDelete").onclick = removeGame;
+      $("btnStart").onclick = start;
+
+      if (!(navigator.storage && navigator.storage.getDirectory) || typeof Worker === "undefined") {
+        $("status").textContent = "이 브라우저는 게임을 기기에 저장하는 기능을 지원하지 않아요. iOS를 최신으로 업데이트한 뒤 사파리로 열어 주세요.";
+      } else {
+        syncSetup();
+        refresh();
+      }
+    })();
+    </script>
+  </body>
+</html>
