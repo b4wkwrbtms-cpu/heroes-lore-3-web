@@ -316,6 +316,11 @@
         window.EJS_startOnLoaded = true;
         window.EJS_threads = false;
         window.EJS_Buttons = { netplay: false, cacheManager: false, contextMenu: false };
+        // Optional cheats, off until switched on in the menu (≡ → 치트). 16-bit GameShark writes.
+        window.EJS_cheats = [
+          ["엑스 소울 9999", "800CD992 270F"],
+          ["제로 소울 9999", "800CD994 270F"],
+        ];
         // PlayStation pad: direction stick on the left, △○×□ on the right, L/R above them.
         window.EJS_VirtualGamepadSettings = [
           { type: "button", text: "△", id: "triangle", location: "right", left: 40, bold: true, input_value: 9 },
